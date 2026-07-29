@@ -49,6 +49,9 @@ Skill 资产的数据和安全边界见 `wiki/skill-inventory-and-preview.md`。
 
 MCP 资产、配置方言与强制脱敏边界见 `wiki/mcp-inventory-and-redaction.md`。
 
+生产桌面页面、缓存优先状态、虚拟列表和前端安全边界见
+`wiki/desktop-ui-and-local-state.md`。
+
 ## 领域说明
 
 术语以 `CONTEXT.md` 为准，架构约束以 `docs/adr/` 为准。

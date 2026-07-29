@@ -99,6 +99,33 @@ export const devFixtureClient: SnapshotClient = {
       },
     ],
   }),
+  getMcpInventory: async () => ({
+    assets: [
+      {
+        id: "mcp:fixture",
+        name: "node_repl",
+        transport: "stdio",
+        command: "node",
+        environmentNames: ["NODE_ENV"],
+        headerNames: [],
+        argumentCount: 1,
+        redactedArgumentCount: 0,
+        fingerprint: "fixture-mcp-fingerprint",
+        hasNameConflict: false,
+        occurrences: [
+          {
+            id: 10,
+            configPath: "C:\\Users\\Administrator\\.codex\\config.toml",
+            scope: "user",
+            validity: "valid",
+            validityDetail: "MCP 静态配置可解析",
+            agentIds: ["codex"],
+          },
+        ],
+      },
+    ],
+    findings: [],
+  }),
   previewSkill: async (occurrenceId) => ({
     occurrenceId,
     name: "grilling",

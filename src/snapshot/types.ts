@@ -69,3 +69,48 @@ export interface SkillPreviewDto {
   fingerprint: string;
   content: string;
 }
+
+export type McpTransport =
+  | "stdio"
+  | "streamable-http"
+  | "sse"
+  | "unknown";
+
+export interface McpOccurrenceDto {
+  id: number;
+  configPath: string;
+  scope: AssetScope;
+  projectRoot?: string;
+  validity: StaticValidity;
+  validityDetail: string;
+  agentIds: string[];
+}
+
+export interface McpAssetDto {
+  id: string;
+  name: string;
+  transport: McpTransport;
+  command?: string;
+  endpoint?: string;
+  environmentNames: string[];
+  headerNames: string[];
+  argumentCount: number;
+  redactedArgumentCount: number;
+  fingerprint?: string;
+  hasNameConflict: boolean;
+  occurrences: McpOccurrenceDto[];
+}
+
+export interface McpSourceFindingDto {
+  agentId: string;
+  configPath: string;
+  scope: AssetScope;
+  projectRoot?: string;
+  validity: StaticValidity;
+  detail: string;
+}
+
+export interface McpInventoryDto {
+  assets: McpAssetDto[];
+  findings: McpSourceFindingDto[];
+}

@@ -1,0 +1,296 @@
+import { useEffect, useState } from "react";
+import type {
+  AgentPresence,
+  AssetScope,
+  McpTransport,
+  StaticValidity,
+} from "./snapshot/types";
+
+export type Locale = "zh-CN" | "en-US";
+
+const zh = {
+  appSubtitle: "本机 Agent 资产浏览器",
+  overview: "概览",
+  agents: "Agents",
+  skills: "Skills",
+  mcp: "MCP Servers",
+  matrix: "能力矩阵",
+  projects: "项目",
+  later: "后续工单",
+  offlineNote: "只读 · 离线 · 不运行 Agent",
+  language: "语言",
+  refresh: "重新扫描",
+  refreshing: "正在扫描…",
+  cachedSnapshot: "缓存快照",
+  refreshedSnapshot: "最新快照",
+  refreshFailed: "刷新失败，继续显示上次完整快照。",
+  snapshotLoadFailed: "无法读取本机快照",
+  snapshotLoading: "正在读取本机快照…",
+  localOverview: "LOCAL ASSET OVERVIEW",
+  heroTitle: "你的 Agent，一眼看清。",
+  heroSubtitle: "发现安装证据、能力资产与作用域；只读，不接管。",
+  commandAvailableCount: "命令可用",
+  configOnlyCount: "仅有配置",
+  logicalSkills: "逻辑 Skills",
+  mcpServers: "MCP Servers",
+  needsAttention: "需要注意",
+  agentRuntimes: "AGENT RUNTIMES",
+  localAgents: "本机 Agent",
+  attention: "ATTENTION",
+  noAttention: "当前快照没有需要优先处理的项目。",
+  installations: "安装",
+  warnings: "项需要注意",
+  noWarnings: "未发现异常",
+  viewDetails: "查看详情",
+  discoveryEvidence: "发现证据",
+  noEvidence: "尚未发现可验证证据；这不代表明确不兼容。",
+  selectedByPath: "当前 PATH",
+  otherInstall: "其他安装",
+  noInstallations: "没有发现运行时安装实例。",
+  visibleSkills: "当前可见 Skills",
+  visibleMcp: "当前可见 MCP",
+  noVisibleSkills: "当前快照没有该 Agent 可见的 Skill occurrence。",
+  noVisibleMcp: "当前快照没有该 Agent 可见的 MCP occurrence。",
+  currentFactsOnly: "这里只展示发现到的当前可见事实，不推断理论兼容性。",
+  backToOverview: "返回概览",
+  skillInventory: "SKILL INVENTORY",
+  localSkills: "本机 Skills",
+  skillsSubtitle: "只读查看来源、作用域、有效性与正文预览。",
+  mcpInventory: "MCP INVENTORY",
+  localMcp: "本机 MCP Servers",
+  mcpSubtitle: "只展示 Rust 后端生成的脱敏静态配置摘要。",
+  searchSkills: "搜索 Skills",
+  searchMcp: "搜索 MCP Servers",
+  allScopes: "全部作用域",
+  allValidity: "全部有效性",
+  allTransports: "全部 transport",
+  results: "项结果",
+  skillList: "Skill 资产列表",
+  mcpList: "MCP 资产列表",
+  noSkills: "尚未发现标准位置中的 Skill。",
+  noMcp: "尚未发现标准位置中的 MCP Server。",
+  noResults: "没有符合当前筛选条件的结果。",
+  loadSkillsFailed: "无法读取 Skill 资产",
+  loadMcpFailed: "无法读取 MCP 资产",
+  loadingSkills: "正在读取 Skill 资产…",
+  loadingMcp: "正在读取 MCP 资产…",
+  selectSkill: "选择一个 Skill 查看详情。",
+  selectMcp: "选择一个 MCP Server 查看脱敏详情。",
+  sameNameConflict: "同名冲突",
+  descriptionMissing: "没有可展示的描述",
+  fingerprint: "Fingerprint",
+  occurrences: "发现实例",
+  visibleTo: "可见 Agent",
+  previewSkill: "预览 SKILL.md",
+  previewLoading: "正在读取预览…",
+  previewEmpty: "选择一个发现实例查看只读正文。",
+  previewFailed: "无法预览这个 Skill，请刷新后重试",
+  source: "来源",
+  scope: "作用域",
+  validity: "静态有效性",
+  transport: "Transport",
+  command: "安全命令摘要",
+  endpoint: "安全 Endpoint",
+  environmentNames: "环境变量名称",
+  headerNames: "Header 名称",
+  arguments: "参数摘要",
+  argumentsSummary: "个参数，其中脱敏",
+  staticOnly: "仅检查静态配置；Agent Show 未连接、启动或探测这个 MCP。",
+  none: "无",
+  findings: "配置注意事项",
+  noFindings: "没有配置级注意事项。",
+  configOnlyAttention: "Agent 仅有配置",
+  warningAttention: "Agent 有静态注意事项",
+  conflictAttention: "发现同名冲突",
+  invalidAttention: "发现无效静态配置",
+  findingAttention: "MCP 配置文件需要注意",
+  userScope: "用户作用域",
+  projectScope: "项目作用域",
+  valid: "有效",
+  warning: "警告",
+  invalid: "无效",
+  unknown: "无法判断",
+  commandAvailable: "命令可用",
+  installationFound: "发现安装",
+  configOnly: "仅有配置",
+  candidate: "候选项",
+  notFound: "未发现",
+  stdio: "stdio",
+  streamableHttp: "streamable HTTP",
+  sse: "SSE",
+  unknownTransport: "未知",
+} as const;
+
+export type MessageKey = keyof typeof zh;
+export type Translator = (key: MessageKey) => string;
+
+const en: Record<MessageKey, string> = {
+  appSubtitle: "Local Agent asset explorer",
+  overview: "Overview",
+  agents: "Agents",
+  skills: "Skills",
+  mcp: "MCP Servers",
+  matrix: "Capability Matrix",
+  projects: "Projects",
+  later: "Later issue",
+  offlineNote: "Read-only · Offline · Never runs Agents",
+  language: "Language",
+  refresh: "Rescan",
+  refreshing: "Scanning…",
+  cachedSnapshot: "Cached snapshot",
+  refreshedSnapshot: "Latest snapshot",
+  refreshFailed: "Refresh failed. Showing the last complete snapshot.",
+  snapshotLoadFailed: "Unable to load the local snapshot",
+  snapshotLoading: "Loading the local snapshot…",
+  localOverview: "LOCAL ASSET OVERVIEW",
+  heroTitle: "Your Agents, at a glance.",
+  heroSubtitle: "Inspect installation evidence, assets, and scopes without taking control.",
+  commandAvailableCount: "Command available",
+  configOnlyCount: "Config only",
+  logicalSkills: "Logical Skills",
+  mcpServers: "MCP Servers",
+  needsAttention: "Needs attention",
+  agentRuntimes: "AGENT RUNTIMES",
+  localAgents: "Local Agents",
+  attention: "ATTENTION",
+  noAttention: "Nothing in this snapshot needs priority attention.",
+  installations: "installations",
+  warnings: "items need attention",
+  noWarnings: "No issues found",
+  viewDetails: "View details",
+  discoveryEvidence: "Discovery evidence",
+  noEvidence: "No verifiable evidence found; this does not mean incompatible.",
+  selectedByPath: "Current PATH",
+  otherInstall: "Other installation",
+  noInstallations: "No runtime installation instances were found.",
+  visibleSkills: "Currently visible Skills",
+  visibleMcp: "Currently visible MCP",
+  noVisibleSkills: "No Skill occurrence is currently visible to this Agent.",
+  noVisibleMcp: "No MCP occurrence is currently visible to this Agent.",
+  currentFactsOnly: "Only discovered visibility facts are shown; compatibility is not inferred.",
+  backToOverview: "Back to overview",
+  skillInventory: "SKILL INVENTORY",
+  localSkills: "Local Skills",
+  skillsSubtitle: "Inspect source, scope, validity, and read-only content previews.",
+  mcpInventory: "MCP INVENTORY",
+  localMcp: "Local MCP Servers",
+  mcpSubtitle: "Only sanitized static summaries produced by the Rust backend are shown.",
+  searchSkills: "Search Skills",
+  searchMcp: "Search MCP Servers",
+  allScopes: "All scopes",
+  allValidity: "All validity",
+  allTransports: "All transports",
+  results: "results",
+  skillList: "Skill asset list",
+  mcpList: "MCP asset list",
+  noSkills: "No Skills were found in standard locations.",
+  noMcp: "No MCP Servers were found in standard locations.",
+  noResults: "No results match the current filters.",
+  loadSkillsFailed: "Unable to load Skill assets",
+  loadMcpFailed: "Unable to load MCP assets",
+  loadingSkills: "Loading Skill assets…",
+  loadingMcp: "Loading MCP assets…",
+  selectSkill: "Select a Skill to inspect its details.",
+  selectMcp: "Select an MCP Server to inspect its sanitized details.",
+  sameNameConflict: "Name conflict",
+  descriptionMissing: "No description available",
+  fingerprint: "Fingerprint",
+  occurrences: "Occurrences",
+  visibleTo: "Visible Agents",
+  previewSkill: "Preview SKILL.md",
+  previewLoading: "Loading preview…",
+  previewEmpty: "Select an occurrence to load its read-only content.",
+  previewFailed: "Unable to preview this Skill. Refresh and try again.",
+  source: "Source",
+  scope: "Scope",
+  validity: "Static validity",
+  transport: "Transport",
+  command: "Safe command summary",
+  endpoint: "Safe endpoint",
+  environmentNames: "Environment variable names",
+  headerNames: "Header names",
+  arguments: "Argument summary",
+  argumentsSummary: "arguments, redacted",
+  staticOnly: "Static configuration only; Agent Show did not connect, start, or probe this MCP.",
+  none: "None",
+  findings: "Configuration findings",
+  noFindings: "No configuration-level findings.",
+  configOnlyAttention: "Agent has configuration only",
+  warningAttention: "Agent has static findings",
+  conflictAttention: "Name conflict found",
+  invalidAttention: "Invalid static configuration found",
+  findingAttention: "MCP configuration needs attention",
+  userScope: "User scope",
+  projectScope: "Project scope",
+  valid: "Valid",
+  warning: "Warning",
+  invalid: "Invalid",
+  unknown: "Unknown",
+  commandAvailable: "Command available",
+  installationFound: "Installation found",
+  configOnly: "Config only",
+  candidate: "Candidate",
+  notFound: "Not found",
+  stdio: "stdio",
+  streamableHttp: "streamable HTTP",
+  sse: "SSE",
+  unknownTransport: "Unknown",
+};
+
+const resources: Record<Locale, Record<MessageKey, string>> = {
+  "zh-CN": zh,
+  "en-US": en,
+};
+
+const LOCALE_KEY = "agent-show.locale";
+
+export function detectLocale(): Locale {
+  const stored = globalThis.localStorage?.getItem(LOCALE_KEY);
+  if (stored === "zh-CN" || stored === "en-US") return stored;
+  return globalThis.navigator?.language?.toLowerCase().startsWith("zh")
+    ? "zh-CN"
+    : "en-US";
+}
+
+export function useLocale() {
+  const [locale, setLocaleState] = useState<Locale>(detectLocale);
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
+  const setLocale = (next: Locale) => {
+    globalThis.localStorage?.setItem(LOCALE_KEY, next);
+    setLocaleState(next);
+  };
+  return {
+    locale,
+    setLocale,
+    t: (key: MessageKey) => resources[locale][key],
+  };
+}
+
+export function presenceKey(value: AgentPresence): MessageKey {
+  return {
+    "command-available": "commandAvailable",
+    "installation-found": "installationFound",
+    "config-only": "configOnly",
+    candidate: "candidate",
+    "not-found": "notFound",
+  }[value] as MessageKey;
+}
+
+export function validityKey(value: StaticValidity): MessageKey {
+  return value;
+}
+
+export function scopeKey(value: AssetScope): MessageKey {
+  return value === "user" ? "userScope" : "projectScope";
+}
+
+export function transportKey(value: McpTransport): MessageKey {
+  return {
+    stdio: "stdio",
+    "streamable-http": "streamableHttp",
+    sse: "sse",
+    unknown: "unknownTransport",
+  }[value] as MessageKey;
+}

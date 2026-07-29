@@ -14,6 +14,7 @@
 | MCP 资产与脱敏边界 | `src-tauri/src/mcp.rs`、`src-tauri/tests/mcp_*.rs` | MCP 配置解析、发现、脱敏、身份与快照变更 | authoritative |
 | Agent Definition Catalog | `src-tauri/definitions/agents.json` | Agent 识别知识与默认路径 | authoritative |
 | React UI | `src/` | 前端展示与命令调用 | authoritative |
+| 桌面 UI 自动化验收 | `src/App.test.tsx`、`src/test/setup.ts` | 缓存/刷新、导航、双语、虚拟列表、预览和脱敏回归 | authoritative |
 
 ## 文档来源
 
