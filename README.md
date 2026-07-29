@@ -1,0 +1,57 @@
+# Agent Show
+
+Agent Show 是一个只读、离线的本机 Agent 资产浏览器。v1 面向 Windows，
+用于发现 Claude Code、Codex、Kimi CLI、OpenCode 以及它们可见的 Skill 和
+MCP Server；它不会修改配置、运行 Agent 或连接 MCP。
+
+## 当前开发状态
+
+- 产品 Spec、领域词汇、ADR 和 8 张实施工单已经就绪。
+- production React/TypeScript 首页已经建立，prototype 仍独立保留。
+- Tauri 2 Windows 桌面壳、只读 command 边界和本地 SQLite 快照已经贯通。
+- 声明式 Agent Definition Catalog 已包含 Claude Code、Codex、Kimi CLI、
+  OpenCode。
+- fixture-backed 主扫描链可以从 Discovery Evidence 推导 Agent Presence
+  State，持久化后再查询前端 DTO。
+- 真实 Windows PATH/配置发现正在工单 02 中实施。
+
+## 本地运行前端
+
+```powershell
+npm.cmd install
+npm.cmd run dev
+```
+
+访问 `http://127.0.0.1:1420/`。浏览器开发模式使用明确标识的本机基线
+fixture；Tauri 环境使用原生 command，不会回退到 fixture。
+
+## 验证
+
+```powershell
+npm.cmd test
+npm.cmd run check
+npm.cmd run build
+npm.cmd run tauri info
+```
+
+构建桌面应用还需要：
+
+- Rust stable（通过 rustup）
+- Visual Studio 2022 Build Tools，包含“使用 C++ 的桌面开发”和 Windows SDK
+- WebView2 Runtime
+
+当前验收机器的开发工具已经安装为：
+
+- Rust/Cargo：`D:\dev\rustup`、`D:\dev\cargo`
+- Visual Studio 2022 Build Tools：`D:\dev\vs-build-tools`
+- Windows SDK：`10.0.26100.0`
+
+新终端会从用户环境变量读取 Rust 路径。
+
+## 文档
+
+- [产品规格](docs/product-spec.md)
+- [原型结论](docs/prototype-verdict.md)
+- [实施 Spec](.scratch/agent-show-v1/spec.md)
+- [本地工单](.scratch/agent-show-v1/issues/)
+- [参考实现策略](docs/reference-implementation-policy.md)

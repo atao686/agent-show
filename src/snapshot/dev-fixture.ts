@@ -1,0 +1,79 @@
+import type { SnapshotClient } from "./client";
+
+export const devFixtureClient: SnapshotClient = {
+  getSnapshot: async () => ({
+    scannedAt: new Date().toISOString(),
+    source: "cached",
+    agents: [
+      {
+        id: "claude-code",
+        name: "Claude Code",
+        presence: "config-only",
+        installations: [],
+        skillCount: 14,
+        mcpCount: 0,
+        warningCount: 1,
+        evidence: [
+          {
+            kind: "config-directory",
+            path: "C:\\Users\\Administrator\\.claude",
+            detail: "发现用户配置目录",
+          },
+        ],
+      },
+      {
+        id: "codex",
+        name: "Codex",
+        presence: "command-available",
+        installations: [
+          {
+            path: "D:\\dev\\npm-global\\codex.cmd",
+            selectedByPath: true,
+          },
+        ],
+        skillCount: 4,
+        mcpCount: 2,
+        warningCount: 0,
+        evidence: [
+          {
+            kind: "path-command",
+            path: "D:\\dev\\npm-global\\codex.cmd",
+            detail: "当前 PATH 命中",
+          },
+        ],
+      },
+      {
+        id: "kimi-cli",
+        name: "Kimi CLI",
+        presence: "command-available",
+        installations: [
+          {
+            path: "D:\\agent\\kimi-code\\bin\\kimi.exe",
+            selectedByPath: true,
+          },
+        ],
+        skillCount: 0,
+        mcpCount: 0,
+        warningCount: 0,
+        evidence: [
+          {
+            kind: "path-command",
+            path: "D:\\agent\\kimi-code\\bin\\kimi.exe",
+            detail: "当前 PATH 命中",
+          },
+        ],
+      },
+      {
+        id: "opencode",
+        name: "OpenCode",
+        presence: "not-found",
+        installations: [],
+        skillCount: 0,
+        mcpCount: 0,
+        warningCount: 0,
+        evidence: [],
+      },
+    ],
+  }),
+  runQuickDiscovery: async () => undefined,
+};

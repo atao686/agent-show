@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "agents": [
+    {
+      "id": "claude-code",
+      "name": "Claude Code",
+      "commandCandidates": ["claude", "claude.exe", "claude.cmd"],
+      "configEvidence": ["%USERPROFILE%\\.claude"],
+      "skillLocations": [
+        { "scope": "user", "path": "%USERPROFILE%\\.claude\\skills" },
+        { "scope": "project", "path": ".claude\\skills" }
+      ],
+      "mcpConfigLocations": [
+        { "scope": "user", "path": "%USERPROFILE%\\.claude.json" },
+        { "scope": "project", "path": ".mcp.json" }
+      ]
+    },
+    {
+      "id": "codex",
+      "name": "Codex",
+      "commandCandidates": ["codex", "codex.exe", "codex.cmd"],
+      "configEvidence": [
+        "%USERPROFILE%\\.codex",
+        "%USERPROFILE%\\.agents"
+      ],
+      "skillLocations": [
+        { "scope": "user", "path": "%USERPROFILE%\\.codex\\skills" },
+        { "scope": "user", "path": "%USERPROFILE%\\.agents\\skills" },
+        { "scope": "project", "path": ".agents\\skills" }
+      ],
+      "mcpConfigLocations": [
+        { "scope": "user", "path": "%USERPROFILE%\\.codex\\config.toml" },
+        { "scope": "project", "path": ".codex\\config.toml" }
+      ]
+    },
+    {
+      "id": "kimi-cli",
+      "name": "Kimi CLI",
+      "commandCandidates": ["kimi", "kimi.exe", "kimi.cmd"],
+      "configEvidence": ["%USERPROFILE%\\.kimi"],
+      "skillLocations": [
+        { "scope": "user", "path": "%USERPROFILE%\\.kimi\\skills" },
+        { "scope": "project", "path": ".kimi\\skills" }
+      ],
+      "mcpConfigLocations": []
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode",
+      "commandCandidates": ["opencode", "opencode.exe", "opencode.cmd"],
+      "configEvidence": [
+        "%APPDATA%\\opencode",
+        "%USERPROFILE%\\.config\\opencode"
+      ],
+      "skillLocations": [
+        {
+          "scope": "user",
+          "path": "%USERPROFILE%\\.config\\opencode\\skills"
+        },
+        { "scope": "project", "path": ".opencode\\skills" }
+      ],
+      "mcpConfigLocations": [
+        {
+          "scope": "user",
+          "path": "%USERPROFILE%\\.config\\opencode\\opencode.json"
+        },
+        { "scope": "project", "path": "opencode.json" },
+        { "scope": "project", "path": ".opencode\\opencode.json" }
+      ]
+    }
+  ]
+}
