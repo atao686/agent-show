@@ -4,6 +4,7 @@
 //! Platform evidence sources feed this boundary; they never execute an Agent.
 
 mod desktop;
+pub mod mcp;
 pub mod skills;
 pub mod windows;
 
@@ -19,6 +20,10 @@ use sha2::{Digest, Sha256};
 use thiserror::Error;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
+use crate::mcp::{
+    McpConfigCacheEntry, McpDiscoveryEnvironment, McpDiscoveryResult, McpOccurrence,
+    McpSourceFinding, McpTransport, discover_mcp_occurrences_incremental,
+};
 use crate::skills::{
     AssetScope, SkillDiscoveryEnvironment, SkillManifestCacheEntry, SkillOccurrence,
     SkillPreviewError, StaticValidity, discover_skill_occurrences_incremental, read_skill_preview,
@@ -243,6 +248,53 @@ pub struct SkillPreviewDto {
     pub content: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpInventoryDto {
+    pub assets: Vec<McpAssetDto>,
+    pub findings: Vec<McpSourceFindingDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpAssetDto {
+    pub id: String,
+    pub name: String,
+    pub transport: McpTransport,
+    pub command: Option<String>,
+    pub endpoint: Option<String>,
+    pub environment_names: Vec<String>,
+    pub header_names: Vec<String>,
+    pub argument_count: u32,
+    pub redacted_argument_count: u32,
+    pub fingerprint: Option<String>,
+    pub has_name_conflict: bool,
+    pub occurrences: Vec<McpOccurrenceDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpOccurrenceDto {
+    pub id: i64,
+    pub config_path: String,
+    pub scope: AssetScope,
+    pub project_root: Option<String>,
+    pub validity: StaticValidity,
+    pub validity_detail: String,
+    pub agent_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpSourceFindingDto {
+    pub agent_id: String,
+    pub config_path: String,
+    pub scope: AssetScope,
+    pub project_root: Option<String>,
+    pub validity: StaticValidity,
+    pub detail: String,
+}
+
 pub struct SnapshotRepository {
     database_path: PathBuf,
 }
@@ -352,6 +404,63 @@ impl SnapshotRepository {
         Ok(SkillInventoryDto { assets })
     }
 
+    pub fn get_mcp_inventory(&self) -> Result<McpInventoryDto, AgentShowError> {
+        let connection = Connection::open(&self.database_path)?;
+        migrate(&connection)?;
+        let mut statement = connection.prepare(
+            "SELECT id, name, transport, command, endpoint, environment_names_json,
+                    header_names_json, argument_count, redacted_argument_count, fingerprint,
+                    EXISTS(SELECT 1 FROM mcp_name_conflicts c WHERE c.asset_id = a.id)
+             FROM mcp_assets a
+             ORDER BY lower(name), id",
+        )?;
+        let assets = statement
+            .query_map([], |row| {
+                let environment_names_json = row.get::<_, String>(5)?;
+                let header_names_json = row.get::<_, String>(6)?;
+                Ok(McpAssetDto {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    transport: parse_mcp_transport(&row.get::<_, String>(2)?),
+                    command: row.get(3)?,
+                    endpoint: row.get(4)?,
+                    environment_names: serde_json::from_str(&environment_names_json)
+                        .unwrap_or_default(),
+                    header_names: serde_json::from_str(&header_names_json).unwrap_or_default(),
+                    argument_count: row.get(7)?,
+                    redacted_argument_count: row.get(8)?,
+                    fingerprint: row.get(9)?,
+                    has_name_conflict: row.get(10)?,
+                    occurrences: Vec::new(),
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .map(|mut asset| {
+                asset.occurrences = query_mcp_occurrences(&connection, &asset.id)?;
+                Ok(asset)
+            })
+            .collect::<Result<Vec<_>, rusqlite::Error>>()?;
+        let mut finding_statement = connection.prepare(
+            "SELECT agent_id, config_path, scope, project_root, validity, detail
+             FROM mcp_source_findings
+             ORDER BY agent_id, lower(config_path), project_root",
+        )?;
+        let findings = finding_statement
+            .query_map([], |row| {
+                Ok(McpSourceFindingDto {
+                    agent_id: row.get(0)?,
+                    config_path: row.get(1)?,
+                    scope: parse_asset_scope(&row.get::<_, String>(2)?),
+                    project_root: row.get(3)?,
+                    validity: parse_static_validity(&row.get::<_, String>(4)?),
+                    detail: row.get(5)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(McpInventoryDto { assets, findings })
+    }
+
     pub fn preview_skill(&self, occurrence_id: i64) -> Result<SkillPreviewDto, AgentShowError> {
         let connection = Connection::open(&self.database_path)?;
         migrate(&connection)?;
@@ -437,6 +546,42 @@ impl SnapshotRepository {
             })?
             .collect::<Result<Vec<_>, _>>()?)
     }
+
+    fn mcp_config_cache(&self) -> Result<Vec<McpConfigCacheEntry>, AgentShowError> {
+        let connection = Connection::open(&self.database_path)?;
+        migrate(&connection)?;
+        let mut statement = connection.prepare(
+            "SELECT agent_id, config_path, scope, project_root, size_bytes, modified_unix_ms,
+                    servers_json, finding_validity, finding_detail
+             FROM mcp_config_cache
+             ORDER BY agent_id, config_path, scope, project_root",
+        )?;
+        Ok(statement
+            .query_map([], |row| {
+                let finding_validity = row.get::<_, Option<String>>(7)?;
+                Ok(McpConfigCacheEntry {
+                    agent_id: row.get(0)?,
+                    config_path: row.get(1)?,
+                    scope: parse_asset_scope(&row.get::<_, String>(2)?),
+                    project_root: {
+                        let value = row.get::<_, String>(3)?;
+                        (!value.is_empty()).then_some(value)
+                    },
+                    size_bytes: row.get(4)?,
+                    modified_unix_ms: row.get(5)?,
+                    servers: serde_json::from_str(&row.get::<_, String>(6)?).unwrap_or_default(),
+                    finding: finding_validity.map(|validity| crate::mcp::McpConfigFinding {
+                        validity: parse_static_validity(&validity),
+                        detail: row
+                            .get::<_, Option<String>>(8)
+                            .ok()
+                            .flatten()
+                            .unwrap_or_default(),
+                    }),
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?)
+    }
 }
 
 pub fn run_fixture_discovery(
@@ -448,10 +593,10 @@ pub fn run_fixture_discovery(
         database_path,
         scanned_at,
         0,
-        evidence,
-        Vec::new(),
-        Vec::new(),
-        Vec::new(),
+        DiscoveryPayload {
+            evidence,
+            ..DiscoveryPayload::default()
+        },
     )
 }
 
@@ -465,10 +610,31 @@ pub fn run_fixture_discovery_with_skills(
         database_path,
         scanned_at,
         0,
-        evidence,
-        Vec::new(),
-        skills,
-        Vec::new(),
+        DiscoveryPayload {
+            evidence,
+            skills,
+            ..DiscoveryPayload::default()
+        },
+    )
+}
+
+pub fn run_fixture_discovery_with_assets(
+    database_path: impl AsRef<Path>,
+    scanned_at: &str,
+    evidence: Vec<DiscoveryEvidenceFixture>,
+    skills: Vec<SkillOccurrence>,
+    mcp: McpDiscoveryResult,
+) -> Result<(), AgentShowError> {
+    persist_discovery(
+        database_path,
+        scanned_at,
+        0,
+        DiscoveryPayload {
+            evidence,
+            skills,
+            mcp,
+            ..DiscoveryPayload::default()
+        },
     )
 }
 
@@ -477,6 +643,7 @@ pub fn run_windows_quick_discovery(database_path: impl AsRef<Path>) -> Result<()
     let repository = SnapshotRepository::open(&database_path)?;
     let cached_package_records = repository.package_record_cache()?;
     let cached_skill_manifests = repository.skill_manifest_cache()?;
+    let cached_mcp_configs = repository.mcp_config_cache()?;
     let catalog = AgentDefinitionCatalog::built_in()?;
     let discovery = discover_windows_evidence_incremental(
         &catalog,
@@ -488,32 +655,53 @@ pub fn run_windows_quick_discovery(database_path: impl AsRef<Path>) -> Result<()
         &SkillDiscoveryEnvironment::current_user_only(),
         &cached_skill_manifests,
     );
+    let mcp = discover_mcp_occurrences_incremental(
+        &catalog,
+        &McpDiscoveryEnvironment::current_user_only(),
+        &cached_mcp_configs,
+    );
     let scanned_at = OffsetDateTime::now_utc().format(&Rfc3339)?;
     let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
     persist_discovery(
         database_path,
         &scanned_at,
         duration_ms,
-        discovery.evidence,
-        discovery.package_records,
-        skills.occurrences,
-        skills.manifest_cache,
+        DiscoveryPayload {
+            evidence: discovery.evidence,
+            package_records: discovery.package_records,
+            skills: skills.occurrences,
+            skill_manifest_cache: skills.manifest_cache,
+            mcp,
+        },
     )
+}
+
+#[derive(Default)]
+struct DiscoveryPayload {
+    evidence: Vec<DiscoveryEvidence>,
+    package_records: Vec<PackageRecordCacheEntry>,
+    skills: Vec<SkillOccurrence>,
+    skill_manifest_cache: Vec<SkillManifestCacheEntry>,
+    mcp: McpDiscoveryResult,
 }
 
 fn persist_discovery(
     database_path: impl AsRef<Path>,
     scanned_at: &str,
     duration_ms: u64,
-    evidence: Vec<DiscoveryEvidence>,
-    package_records: Vec<PackageRecordCacheEntry>,
-    skills: Vec<SkillOccurrence>,
-    skill_manifest_cache: Vec<SkillManifestCacheEntry>,
+    payload: DiscoveryPayload,
 ) -> Result<(), AgentShowError> {
     let mut connection = Connection::open(database_path)?;
     migrate(&connection)?;
     let transaction = connection.transaction()?;
     let catalog = AgentDefinitionCatalog::built_in()?;
+    let DiscoveryPayload {
+        evidence,
+        package_records,
+        skills,
+        skill_manifest_cache,
+        mcp,
+    } = payload;
 
     transaction.execute("DELETE FROM skill_visibility", [])?;
     transaction.execute("DELETE FROM skill_name_conflicts", [])?;
@@ -524,6 +712,12 @@ fn persist_discovery(
     transaction.execute("DELETE FROM agent_runtimes", [])?;
     transaction.execute("DELETE FROM discovery_file_cache", [])?;
     transaction.execute("DELETE FROM skill_file_cache", [])?;
+    transaction.execute("DELETE FROM mcp_visibility", [])?;
+    transaction.execute("DELETE FROM mcp_name_conflicts", [])?;
+    transaction.execute("DELETE FROM mcp_occurrences", [])?;
+    transaction.execute("DELETE FROM mcp_assets", [])?;
+    transaction.execute("DELETE FROM mcp_source_findings", [])?;
+    transaction.execute("DELETE FROM mcp_config_cache", [])?;
 
     for (ordinal, definition) in catalog.agents().iter().enumerate() {
         let agent_id = definition.id.as_str();
@@ -579,6 +773,7 @@ fn persist_discovery(
     }
 
     persist_skills(&transaction, &skills)?;
+    persist_mcps(&transaction, &mcp.occurrences, &mcp.findings)?;
 
     transaction.execute(
         "INSERT INTO scan_metadata (id, scanned_at, source, duration_ms)
@@ -618,6 +813,31 @@ fn persist_discovery(
                 record.fingerprint.as_deref(),
                 record.validity.as_str(),
                 record.validity_detail,
+            ],
+        )?;
+    }
+    for record in mcp.config_cache {
+        transaction.execute(
+            "INSERT INTO mcp_config_cache
+                (agent_id, config_path, scope, project_root, size_bytes, modified_unix_ms,
+                 servers_json, finding_validity, finding_detail)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                record.agent_id,
+                record.config_path,
+                record.scope.as_str(),
+                record.project_root.as_deref().unwrap_or_default(),
+                record.size_bytes,
+                record.modified_unix_ms,
+                serde_json::to_string(&record.servers).expect("sanitized MCP servers serialize"),
+                record
+                    .finding
+                    .as_ref()
+                    .map(|finding| finding.validity.as_str()),
+                record
+                    .finding
+                    .as_ref()
+                    .map(|finding| finding.detail.as_str()),
             ],
         )?;
     }
@@ -707,6 +927,61 @@ fn migrate(connection: &Connection) -> Result<(), rusqlite::Error> {
            fingerprint TEXT,
            validity TEXT NOT NULL,
            validity_detail TEXT NOT NULL
+         );
+         CREATE TABLE IF NOT EXISTS mcp_assets (
+           id TEXT PRIMARY KEY,
+           name TEXT NOT NULL,
+           transport TEXT NOT NULL,
+           command TEXT,
+           endpoint TEXT,
+           environment_names_json TEXT NOT NULL,
+           header_names_json TEXT NOT NULL,
+           argument_count INTEGER NOT NULL,
+           redacted_argument_count INTEGER NOT NULL,
+           fingerprint TEXT
+         );
+         CREATE TABLE IF NOT EXISTS mcp_occurrences (
+           id INTEGER PRIMARY KEY,
+           asset_id TEXT NOT NULL REFERENCES mcp_assets(id) ON DELETE CASCADE,
+           config_path TEXT NOT NULL,
+           scope TEXT NOT NULL,
+           project_root TEXT,
+           validity TEXT NOT NULL,
+           validity_detail TEXT NOT NULL,
+           UNIQUE(asset_id, config_path, scope, project_root)
+         );
+         CREATE TABLE IF NOT EXISTS mcp_visibility (
+           occurrence_id INTEGER NOT NULL REFERENCES mcp_occurrences(id) ON DELETE CASCADE,
+           asset_id TEXT NOT NULL REFERENCES mcp_assets(id) ON DELETE CASCADE,
+           agent_id TEXT NOT NULL REFERENCES agent_runtimes(id) ON DELETE CASCADE,
+           scope TEXT NOT NULL,
+           PRIMARY KEY (occurrence_id, agent_id)
+         );
+         CREATE TABLE IF NOT EXISTS mcp_name_conflicts (
+           normalized_name TEXT NOT NULL,
+           asset_id TEXT NOT NULL REFERENCES mcp_assets(id) ON DELETE CASCADE,
+           PRIMARY KEY (normalized_name, asset_id)
+         );
+         CREATE TABLE IF NOT EXISTS mcp_source_findings (
+           id INTEGER PRIMARY KEY,
+           agent_id TEXT NOT NULL REFERENCES agent_runtimes(id) ON DELETE CASCADE,
+           config_path TEXT NOT NULL,
+           scope TEXT NOT NULL,
+           project_root TEXT,
+           validity TEXT NOT NULL,
+           detail TEXT NOT NULL
+         );
+         CREATE TABLE IF NOT EXISTS mcp_config_cache (
+           agent_id TEXT NOT NULL,
+           config_path TEXT NOT NULL,
+           scope TEXT NOT NULL,
+           project_root TEXT NOT NULL DEFAULT '',
+           size_bytes INTEGER NOT NULL,
+           modified_unix_ms INTEGER NOT NULL,
+           servers_json TEXT NOT NULL,
+           finding_validity TEXT,
+           finding_detail TEXT,
+           PRIMARY KEY (agent_id, config_path, scope, project_root)
          );",
     )?;
     ensure_column(
@@ -842,6 +1117,157 @@ fn persist_skills(
     Ok(())
 }
 
+struct PhysicalMcpOccurrence<'a> {
+    occurrence: &'a McpOccurrence,
+    agent_ids: BTreeSet<&'a str>,
+}
+
+fn persist_mcps(
+    transaction: &Transaction<'_>,
+    occurrences: &[McpOccurrence],
+    findings: &[McpSourceFinding],
+) -> Result<(), rusqlite::Error> {
+    let mut physical = BTreeMap::<String, PhysicalMcpOccurrence<'_>>::new();
+    for occurrence in occurrences {
+        let key = format!(
+            "{}|{}|{}|{}",
+            occurrence.scope.as_str(),
+            occurrence.project_root.as_deref().unwrap_or_default(),
+            occurrence.config_path.to_lowercase(),
+            occurrence.server.name.trim().to_lowercase(),
+        );
+        physical
+            .entry(key)
+            .and_modify(|item| {
+                item.agent_ids.insert(&occurrence.agent_id);
+            })
+            .or_insert_with(|| PhysicalMcpOccurrence {
+                occurrence,
+                agent_ids: BTreeSet::from([occurrence.agent_id.as_str()]),
+            });
+    }
+
+    let mut asset_by_physical = BTreeMap::<String, String>::new();
+    let mut assets = BTreeMap::<String, &McpOccurrence>::new();
+    for (physical_key, item) in &physical {
+        let identity = item.occurrence.server.fingerprint.as_ref().map_or_else(
+            || format!("occurrence:{physical_key}"),
+            |value| format!("sha256:{value}"),
+        );
+        let asset_id = stable_id("mcp", &identity);
+        asset_by_physical.insert(physical_key.clone(), asset_id.clone());
+        assets.entry(asset_id).or_insert(item.occurrence);
+    }
+
+    for (asset_id, occurrence) in &assets {
+        let server = &occurrence.server;
+        transaction.execute(
+            "INSERT INTO mcp_assets
+                (id, name, transport, command, endpoint, environment_names_json,
+                 header_names_json, argument_count, redacted_argument_count, fingerprint)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![
+                asset_id,
+                server.name,
+                server.transport.as_str(),
+                server.command.as_deref(),
+                server.endpoint.as_deref(),
+                serde_json::to_string(&server.environment_names)
+                    .expect("environment names serialize"),
+                serde_json::to_string(&server.header_names).expect("header names serialize"),
+                server.argument_count,
+                server.redacted_argument_count,
+                server.fingerprint.as_deref(),
+            ],
+        )?;
+    }
+
+    let mut names = BTreeMap::<String, Vec<String>>::new();
+    for (asset_id, occurrence) in &assets {
+        names
+            .entry(occurrence.server.name.trim().to_lowercase())
+            .or_default()
+            .push(asset_id.clone());
+    }
+    for (normalized_name, asset_ids) in names {
+        if asset_ids.len() < 2 {
+            continue;
+        }
+        for asset_id in asset_ids {
+            transaction.execute(
+                "INSERT INTO mcp_name_conflicts (normalized_name, asset_id)
+                 VALUES (?1, ?2)",
+                params![normalized_name, asset_id],
+            )?;
+        }
+    }
+
+    for (physical_key, item) in physical {
+        let asset_id = &asset_by_physical[&physical_key];
+        let occurrence = item.occurrence;
+        transaction.execute(
+            "INSERT INTO mcp_occurrences
+                (asset_id, config_path, scope, project_root, validity, validity_detail)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                asset_id,
+                occurrence.config_path,
+                occurrence.scope.as_str(),
+                occurrence.project_root.as_deref(),
+                occurrence.server.validity.as_str(),
+                occurrence.server.validity_detail,
+            ],
+        )?;
+        let occurrence_id = transaction.last_insert_rowid();
+        for agent_id in item.agent_ids {
+            transaction.execute(
+                "INSERT INTO mcp_visibility (occurrence_id, asset_id, agent_id, scope)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![occurrence_id, asset_id, agent_id, occurrence.scope.as_str()],
+            )?;
+        }
+    }
+
+    for finding in findings {
+        transaction.execute(
+            "INSERT INTO mcp_source_findings
+                (agent_id, config_path, scope, project_root, validity, detail)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                finding.agent_id,
+                finding.config_path,
+                finding.scope.as_str(),
+                finding.project_root.as_deref(),
+                finding.validity.as_str(),
+                finding.detail,
+            ],
+        )?;
+    }
+
+    transaction.execute(
+        "UPDATE agent_runtimes
+         SET mcp_count = (
+           SELECT COUNT(DISTINCT asset_id)
+           FROM mcp_visibility
+           WHERE mcp_visibility.agent_id = agent_runtimes.id
+         ),
+         warning_count = warning_count + (
+           SELECT COUNT(DISTINCT mcp_occurrences.id)
+           FROM mcp_occurrences
+           JOIN mcp_visibility ON mcp_visibility.occurrence_id = mcp_occurrences.id
+           WHERE mcp_visibility.agent_id = agent_runtimes.id
+             AND mcp_occurrences.validity != 'valid'
+         ) + (
+           SELECT COUNT(*)
+           FROM mcp_source_findings
+           WHERE mcp_source_findings.agent_id = agent_runtimes.id
+             AND mcp_source_findings.validity != 'valid'
+         )",
+        [],
+    )?;
+    Ok(())
+}
+
 fn stable_id(prefix: &str, identity: &str) -> String {
     format!("{prefix}:{:x}", Sha256::digest(identity.as_bytes()))
 }
@@ -887,6 +1313,46 @@ fn query_skill_agent_ids(
         .collect()
 }
 
+fn query_mcp_occurrences(
+    connection: &Connection,
+    asset_id: &str,
+) -> Result<Vec<McpOccurrenceDto>, rusqlite::Error> {
+    let mut statement = connection.prepare(
+        "SELECT id, config_path, scope, project_root, validity, validity_detail
+         FROM mcp_occurrences
+         WHERE asset_id = ?1
+         ORDER BY lower(config_path), id",
+    )?;
+    statement
+        .query_map([asset_id], |row| {
+            let occurrence_id = row.get::<_, i64>(0)?;
+            Ok(McpOccurrenceDto {
+                id: occurrence_id,
+                config_path: row.get(1)?,
+                scope: parse_asset_scope(&row.get::<_, String>(2)?),
+                project_root: row.get(3)?,
+                validity: parse_static_validity(&row.get::<_, String>(4)?),
+                validity_detail: row.get(5)?,
+                agent_ids: query_mcp_agent_ids(connection, occurrence_id)?,
+            })
+        })?
+        .collect()
+}
+
+fn query_mcp_agent_ids(
+    connection: &Connection,
+    occurrence_id: i64,
+) -> Result<Vec<String>, rusqlite::Error> {
+    let mut statement = connection.prepare(
+        "SELECT agent_id FROM mcp_visibility
+         WHERE occurrence_id = ?1
+         ORDER BY agent_id",
+    )?;
+    statement
+        .query_map([occurrence_id], |row| row.get(0))?
+        .collect()
+}
+
 fn parse_asset_scope(value: &str) -> AssetScope {
     match value {
         "project" => AssetScope::Project,
@@ -900,6 +1366,15 @@ fn parse_static_validity(value: &str) -> StaticValidity {
         "warning" => StaticValidity::Warning,
         "invalid" => StaticValidity::Invalid,
         _ => StaticValidity::Unknown,
+    }
+}
+
+fn parse_mcp_transport(value: &str) -> McpTransport {
+    match value {
+        "stdio" => McpTransport::Stdio,
+        "streamable-http" => McpTransport::StreamableHttp,
+        "sse" => McpTransport::Sse,
+        _ => McpTransport::Unknown,
     }
 }
 

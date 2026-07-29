@@ -11,6 +11,7 @@
 | Rust discovery-to-snapshot 边界 | `src-tauri/src/`、`src-tauri/tests/` | 后端发现、持久化、DTO 变更 | authoritative |
 | Windows 验收机 smoke | `src-tauri/tests/acceptance_machine.rs` | 本机基线、3 秒预算、只读元数据对比 | acceptance-only |
 | Skill 资产与预览边界 | `src-tauri/src/skills.rs`、`src-tauri/tests/skill_*.rs` | Skill 发现、身份、冲突、快照与预览变更 | authoritative |
+| MCP 资产与脱敏边界 | `src-tauri/src/mcp.rs`、`src-tauri/tests/mcp_*.rs` | MCP 配置解析、发现、脱敏、身份与快照变更 | authoritative |
 | Agent Definition Catalog | `src-tauri/definitions/agents.json` | Agent 识别知识与默认路径 | authoritative |
 | React UI | `src/` | 前端展示与命令调用 | authoritative |
 
@@ -22,6 +23,9 @@
 | 领域词汇 | `CONTEXT.md` | 命名与领域边界 | authoritative |
 | ADR | `docs/adr/` | 架构与安全决策 | authoritative |
 | 产品规格 | `docs/product-spec.md` | 产品行为与非目标 | authoritative |
+| Claude Code MCP 文档 | `https://code.claude.com/docs/en/mcp` | Claude MCP 配置结构和 scope | external |
+| Codex MCP 文档 | `https://learn.chatgpt.com/docs/extend/mcp?surface=cli` | Codex `mcp_servers` TOML 字段 | external |
+| OpenCode MCP 文档 | `https://opencode.ai/v2/docs/mcp-servers` | OpenCode local/remote MCP 配置结构 | external |
 
 ## 运行与验证来源
 

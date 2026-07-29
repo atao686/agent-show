@@ -3,8 +3,8 @@ use std::{fs, path::PathBuf};
 use tauri::{Manager, State};
 
 use crate::{
-    ScanSnapshotDto, SkillInventoryDto, SkillPreviewDto, SnapshotRepository, run_fixture_discovery,
-    run_windows_quick_discovery,
+    McpInventoryDto, ScanSnapshotDto, SkillInventoryDto, SkillPreviewDto, SnapshotRepository,
+    run_fixture_discovery, run_windows_quick_discovery,
 };
 
 struct AppState {
@@ -27,6 +27,13 @@ fn run_quick_discovery(state: State<'_, AppState>) -> Result<(), String> {
 fn get_skill_inventory(state: State<'_, AppState>) -> Result<SkillInventoryDto, String> {
     SnapshotRepository::open(&state.database_path)
         .and_then(|repository| repository.get_skill_inventory())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn get_mcp_inventory(state: State<'_, AppState>) -> Result<McpInventoryDto, String> {
+    SnapshotRepository::open(&state.database_path)
+        .and_then(|repository| repository.get_mcp_inventory())
         .map_err(|error| error.to_string())
 }
 
@@ -59,6 +66,7 @@ pub fn run_desktop() {
             get_snapshot,
             run_quick_discovery,
             get_skill_inventory,
+            get_mcp_inventory,
             preview_skill
         ])
         .run(tauri::generate_context!())

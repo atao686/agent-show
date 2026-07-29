@@ -47,6 +47,8 @@ Rust 后端只读本机证据并保存脱敏 SQLite 扫描快照。前端不直�
 
 Skill 资产的数据和安全边界见 `wiki/skill-inventory-and-preview.md`。
 
+MCP 资产、配置方言与强制脱敏边界见 `wiki/mcp-inventory-and-redaction.md`。
+
 ## 领域说明
 
 术语以 `CONTEXT.md` 为准，架构约束以 `docs/adr/` 为准。
