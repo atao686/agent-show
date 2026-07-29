@@ -114,3 +114,36 @@ export interface McpInventoryDto {
   assets: McpAssetDto[];
   findings: McpSourceFindingDto[];
 }
+
+export type CapabilityRelation =
+  | "visible"
+  | "compatible"
+  | "incompatible"
+  | "unknown";
+
+export type CapabilityAssetKind = "skill" | "mcp";
+
+export interface CapabilityOccurrenceRefDto {
+  id: number;
+  scope: AssetScope;
+  projectRoot?: string;
+}
+
+export interface CapabilityCellDto {
+  agentId: string;
+  relation: CapabilityRelation;
+  occurrences: CapabilityOccurrenceRefDto[];
+  definitionSources: string[];
+}
+
+export interface CapabilityRowDto {
+  assetId: string;
+  assetName: string;
+  assetKind: CapabilityAssetKind;
+  cells: CapabilityCellDto[];
+}
+
+export interface CapabilityMatrixDto {
+  agents: Array<{ id: string; name: string }>;
+  rows: CapabilityRowDto[];
+}

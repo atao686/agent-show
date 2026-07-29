@@ -1,5 +1,8 @@
 # 项目概览
 
+能力矩阵的四态优先级和项目 direct/inherited 规则见
+`wiki/capability-relations-and-project-scope.md`。
+
 ## 产品目标
 
 Agent Show 是只读、离线的 Windows 本机 Agent 资产浏览器，用于展示

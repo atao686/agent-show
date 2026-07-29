@@ -9,6 +9,7 @@ interface VirtualListProps<T> {
   rowHeight?: number;
   height?: number;
   onSelect: (item: T) => void;
+  onHorizontalMove?: (delta: -1 | 1) => void;
   renderItem: (item: T, selected: boolean) => ReactNode;
 }
 
@@ -20,6 +21,7 @@ export function VirtualList<T>({
   rowHeight = 76,
   height = 456,
   onSelect,
+  onHorizontalMove,
   renderItem,
 }: VirtualListProps<T>) {
   const [scrollTop, setScrollTop] = useState(0);
@@ -60,6 +62,16 @@ export function VirtualList<T>({
       tabIndex={0}
       onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
       onKeyDown={(event) => {
+        if (event.key === "ArrowLeft" && onHorizontalMove) {
+          event.preventDefault();
+          onHorizontalMove(-1);
+          return;
+        }
+        if (event.key === "ArrowRight" && onHorizontalMove) {
+          event.preventDefault();
+          onHorizontalMove(1);
+          return;
+        }
         let next: number | undefined;
         if (event.key === "ArrowDown") next = selectedIndex + 1;
         if (event.key === "ArrowUp") next = selectedIndex - 1;

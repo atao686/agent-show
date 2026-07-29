@@ -3,6 +3,7 @@ import { expect, test, vi } from "vitest";
 import { App } from "./App";
 import type { SnapshotClient } from "./snapshot/client";
 import type {
+  CapabilityMatrixDto,
   McpInventoryDto,
   ScanSnapshotDto,
   SkillInventoryDto,
@@ -120,6 +121,24 @@ const skills: SkillInventoryDto = {
   ],
 };
 
+skills.assets.push({
+  id: "skill:project-review",
+  name: "project-review",
+  description: "Project review",
+  hasNameConflict: false,
+  occurrences: [
+    {
+      id: 44,
+      sourcePath: "D:\\Work\\Demo\\.agents\\skills\\project-review",
+      scope: "project",
+      projectRoot: "D:\\Work\\Demo\\",
+      validity: "valid",
+      validityDetail: "valid project fixture",
+      agentIds: ["codex"],
+    },
+  ],
+});
+
 const mcp: McpInventoryDto = {
   assets: [
     {
@@ -148,6 +167,78 @@ const mcp: McpInventoryDto = {
   findings: [],
 };
 
+mcp.assets.push({
+  id: "mcp:project-db",
+  name: "project_db",
+  transport: "stdio",
+  command: "db.exe",
+  environmentNames: [],
+  headerNames: [],
+  argumentCount: 0,
+  redactedArgumentCount: 0,
+  hasNameConflict: false,
+  occurrences: [
+    {
+      id: 10,
+      configPath: "D:\\Work\\Demo\\.codex\\config.toml",
+      scope: "project",
+      projectRoot: "d:/work/demo",
+      validity: "valid",
+      validityDetail: "valid project MCP fixture",
+      agentIds: ["codex"],
+    },
+  ],
+});
+
+const matrix: CapabilityMatrixDto = {
+  agents: snapshot.agents.map(({ id, name }) => ({ id, name })),
+  rows: [
+    {
+      assetId: "skill:reviewer",
+      assetName: "reviewer",
+      assetKind: "skill",
+      cells: [
+        {
+          agentId: "claude-code",
+          relation: "compatible",
+          occurrences: [],
+          definitionSources: ["https://code.claude.com/docs/en/slash-commands"],
+        },
+        {
+          agentId: "codex",
+          relation: "visible",
+          occurrences: [{ id: 42, scope: "user" }],
+          definitionSources: [],
+        },
+        {
+          agentId: "kimi-cli",
+          relation: "incompatible",
+          occurrences: [],
+          definitionSources: ["https://example.test/kimi"],
+        },
+        {
+          agentId: "opencode",
+          relation: "unknown",
+          occurrences: [],
+          definitionSources: [],
+        },
+      ],
+    },
+    {
+      assetId: "mcp:compatible-only",
+      assetName: "compatible_only",
+      assetKind: "mcp",
+      cells: snapshot.agents.map(({ id }) => ({
+        agentId: id,
+        relation: id === "codex" ? "compatible" : "unknown",
+        occurrences: [],
+        definitionSources:
+          id === "codex" ? ["https://learn.chatgpt.com/docs/extend/mcp"] : [],
+      })),
+    },
+  ],
+};
+
 function pending(): Promise<void> {
   return new Promise(() => undefined);
 }
@@ -158,6 +249,7 @@ function makeClient(overrides: Partial<SnapshotClient> = {}): SnapshotClient {
     runQuickDiscovery: pending,
     getSkillInventory: async () => skills,
     getMcpInventory: async () => mcp,
+    getCapabilityMatrix: async () => matrix,
     previewSkill: async (occurrenceId) => ({
       occurrenceId,
       name: "reviewer",
@@ -298,4 +390,80 @@ test("MCP 页面只呈现脱敏字段并声明未连接或探测", async () => {
   expect(screen.getAllByText(/未连接、启动或探测/).length).toBeGreaterThan(0);
   expect(screen.getByText("NODE_ENV")).toBeVisible();
   expect(document.body).not.toHaveTextContent(rawCanary);
+});
+
+test("能力矩阵保留四种关系并支持二维键盘选择", async () => {
+  localStorage.setItem("agent-show.locale", "en-US");
+  render(<App client={makeClient()} />);
+  fireEvent.click(
+    within(await screen.findByRole("navigation")).getByRole("button", {
+      name: /Capability Matrix/,
+    }),
+  );
+
+  const list = await screen.findByRole("listbox", { name: "Capability matrix rows" });
+  expect(within(list).getByText("Currently visible")).toBeVisible();
+  expect(within(list).getAllByText("Theoretically compatible").length).toBeGreaterThan(0);
+  expect(within(list).getByText("Explicitly incompatible")).toBeVisible();
+  expect(within(list).getAllByText("Unknown").length).toBeGreaterThan(0);
+
+  fireEvent.keyDown(list, { key: "ArrowRight" });
+  expect(screen.getByRole("heading", { name: "reviewer" }).parentElement).toHaveTextContent("Codex");
+  expect(screen.getByText("Discovered current visibility")).toBeVisible();
+});
+
+test("能力矩阵大 fixture 保持有界 DOM", async () => {
+  localStorage.setItem("agent-show.locale", "en-US");
+  const largeMatrix: CapabilityMatrixDto = {
+    ...matrix,
+    rows: Array.from({ length: 600 }, (_, index) => ({
+      ...matrix.rows[0],
+      assetId: `skill:matrix-${index}`,
+      assetName: `matrix-${String(index).padStart(3, "0")}`,
+    })),
+  };
+  render(<App client={makeClient({ getCapabilityMatrix: async () => largeMatrix })} />);
+  fireEvent.click(
+    within(await screen.findByRole("navigation")).getByRole("button", {
+      name: /Capability Matrix/,
+    }),
+  );
+  const list = await screen.findByRole("listbox", { name: "Capability matrix rows" });
+  expect(within(list).getAllByRole("option").length).toBeLessThan(25);
+  fireEvent.keyDown(list, { key: "End" });
+  expect(screen.getByRole("heading", { name: "matrix-599" })).toBeVisible();
+});
+
+test("项目视图归一化 Windows 路径并分开直接与继承资产", async () => {
+  localStorage.setItem("agent-show.locale", "en-US");
+  render(<App client={makeClient()} />);
+  fireEvent.click(
+    within(await screen.findByRole("navigation")).getByRole("button", {
+      name: /Projects/,
+    }),
+  );
+
+  expect(await screen.findByRole("heading", { name: "D:\\Work\\Demo\\" })).toBeVisible();
+  const direct = screen.getByRole("heading", { name: "Direct project assets" }).parentElement;
+  const inherited = screen.getByRole("heading", { name: "Inherited user assets" }).parentElement;
+  expect(direct).toHaveTextContent("project-review");
+  expect(direct).toHaveTextContent("project_db");
+  expect(inherited).toHaveTextContent("reviewer");
+  expect(inherited).toHaveTextContent("node_repl");
+  expect(inherited).toHaveTextContent("User scope");
+});
+
+test("Agent 详情把可见资产与理论兼容但不可见资产分开", async () => {
+  localStorage.setItem("agent-show.locale", "en-US");
+  render(<App client={makeClient()} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Codex/ }));
+
+  const compatible = screen.getByRole("heading", {
+    name: "Compatible but not currently visible",
+  }).parentElement;
+  expect(compatible).toHaveTextContent("compatible_only");
+  expect(compatible).not.toHaveTextContent("reviewer");
+  expect(compatible).toHaveTextContent("not runtime verified");
+  expect(compatible).toHaveTextContent("Explicitly incompatible");
+  expect(compatible).toHaveTextContent("Unknown");
 });

@@ -2,6 +2,7 @@ import type { Translator } from "../i18n";
 import { presenceKey, scopeKey, validityKey } from "../i18n";
 import type {
   AgentRuntimeDto,
+  CapabilityMatrixDto,
   McpInventoryDto,
   SkillInventoryDto,
 } from "../snapshot/types";
@@ -11,12 +12,14 @@ export function AgentDetail({
   agent,
   skills,
   mcp,
+  matrix,
   t,
   onBack,
 }: {
   agent: AgentRuntimeDto;
   skills?: SkillInventoryDto;
   mcp?: McpInventoryDto;
+  matrix?: CapabilityMatrixDto;
   t: Translator;
   onBack: () => void;
 }) {
@@ -30,6 +33,18 @@ export function AgentDetail({
       .filter((occurrence) => occurrence.agentIds.includes(agent.id))
       .map((occurrence) => ({ asset, occurrence })),
   );
+  const compatibleNotVisible = (matrix?.rows ?? []).filter(
+    (row) =>
+      row.cells.find((cell) => cell.agentId === agent.id)?.relation === "compatible",
+  );
+  const incompatibleCount = (matrix?.rows ?? []).filter(
+    (row) =>
+      row.cells.find((cell) => cell.agentId === agent.id)?.relation === "incompatible",
+  ).length;
+  const unknownCount = (matrix?.rows ?? []).filter(
+    (row) =>
+      row.cells.find((cell) => cell.agentId === agent.id)?.relation === "unknown",
+  ).length;
 
   return (
     <section aria-labelledby="agent-detail-heading">
@@ -90,6 +105,32 @@ export function AgentDetail({
           )}
         </section>
       </div>
+      <section className="surface-card compatibility-section">
+        <h2>{t("compatibleNotVisible")}</h2>
+        <p className="boundary-note">{t("definitionOnlyNote")}</p>
+        {compatibleNotVisible.length === 0 ? (
+          <p className="empty-state">{t("noCompatibleNotVisible")}</p>
+        ) : (
+          <div className="record-list">
+            {compatibleNotVisible.map((row) => (
+              <article className="record" key={row.assetId}>
+                <strong>{row.assetName}</strong>
+                <small>{row.assetKind === "skill" ? t("skillKind") : t("mcpKind")}</small>
+              </article>
+            ))}
+          </div>
+        )}
+        <div className="facts-grid compatibility-summary">
+          <span className="fact">
+            <span>{t("relationIncompatible")}</span>
+            <strong>{incompatibleCount}</strong>
+          </span>
+          <span className="fact">
+            <span>{t("relationUnknown")}</span>
+            <strong>{unknownCount}</strong>
+          </span>
+        </div>
+      </section>
       <div className="detail-columns">
         <Visibility
           title={t("visibleSkills")}

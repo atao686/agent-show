@@ -2,14 +2,16 @@ import { useState } from "react";
 import { useLocale } from "./i18n";
 import { useInventory } from "./inventory/useInventory";
 import { AgentDetail } from "./screens/AgentDetail";
+import { CapabilityMatrix } from "./screens/CapabilityMatrix";
 import { Dashboard, type AttentionTarget } from "./screens/Dashboard";
 import { McpBrowser } from "./screens/McpBrowser";
+import { ProjectBrowser } from "./screens/ProjectBrowser";
 import { SkillBrowser } from "./screens/SkillBrowser";
 import type { SnapshotClient } from "./snapshot/client";
 import type { AgentRuntimeDto } from "./snapshot/types";
 import "./styles.css";
 
-type View = "overview" | "agent" | "skills" | "mcp";
+type View = "overview" | "agent" | "skills" | "mcp" | "matrix" | "projects";
 
 export function App({ client }: { client: SnapshotClient }) {
   const { locale, setLocale, t } = useLocale();
@@ -87,12 +89,17 @@ export function App({ client }: { client: SnapshotClient }) {
             count={inventory.mcp.data?.assets.length}
             onClick={() => setView("mcp")}
           />
-          <span className="nav-item nav-item--disabled" aria-disabled="true">
-            {t("matrix")} <small>{t("later")}</small>
-          </span>
-          <span className="nav-item nav-item--disabled" aria-disabled="true">
-            {t("projects")} <small>{t("later")}</small>
-          </span>
+          <NavButton
+            active={view === "matrix"}
+            label={t("matrix")}
+            count={inventory.matrix.data?.rows.length}
+            onClick={() => setView("matrix")}
+          />
+          <NavButton
+            active={view === "projects"}
+            label={t("projects")}
+            onClick={() => setView("projects")}
+          />
         </nav>
         <div className="sidebar-bottom">
           <label className="locale-switch">
@@ -143,6 +150,7 @@ export function App({ client }: { client: SnapshotClient }) {
             agent={selectedAgent}
             skills={inventory.skills.data}
             mcp={inventory.mcp.data}
+            matrix={inventory.matrix.data}
             t={t}
             onBack={() => setView("overview")}
           />
@@ -161,6 +169,16 @@ export function App({ client }: { client: SnapshotClient }) {
             resource={inventory.mcp}
             selectedId={mcpId}
             onSelectId={setMcpId}
+            t={t}
+          />
+        )}
+        {view === "matrix" && (
+          <CapabilityMatrix resource={inventory.matrix} t={t} />
+        )}
+        {view === "projects" && (
+          <ProjectBrowser
+            skills={inventory.skills}
+            mcp={inventory.mcp}
             t={t}
           />
         )}

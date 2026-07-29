@@ -14,7 +14,19 @@
       "mcpConfigLocations": [
         { "scope": "user", "path": "%USERPROFILE%\\.claude.json" },
         { "scope": "project", "path": ".mcp.json" }
-      ]
+      ],
+      "compatibility": {
+        "skillMd": "supported",
+        "mcpTransports": {
+          "stdio": "supported",
+          "streamableHttp": "supported",
+          "sse": "supported"
+        },
+        "sources": [
+          "https://code.claude.com/docs/en/slash-commands",
+          "https://code.claude.com/docs/en/mcp"
+        ]
+      }
     },
     {
       "id": "codex",
@@ -33,7 +45,19 @@
       "mcpConfigLocations": [
         { "scope": "user", "path": "%USERPROFILE%\\.codex\\config.toml" },
         { "scope": "project", "path": ".codex\\config.toml" }
-      ]
+      ],
+      "compatibility": {
+        "skillMd": "supported",
+        "mcpTransports": {
+          "stdio": "supported",
+          "streamableHttp": "supported",
+          "sse": "unsupported"
+        },
+        "sources": [
+          "https://developers.openai.com/plugins/concepts/skills",
+          "https://learn.chatgpt.com/docs/extend/mcp"
+        ]
+      }
     },
     {
       "id": "kimi-cli",
@@ -45,7 +69,19 @@
         { "scope": "user", "path": "%USERPROFILE%\\.kimi\\skills" },
         { "scope": "project", "path": ".kimi\\skills" }
       ],
-      "mcpConfigLocations": []
+      "mcpConfigLocations": [],
+      "compatibility": {
+        "skillMd": "supported",
+        "mcpTransports": {
+          "stdio": "supported",
+          "streamableHttp": "supported",
+          "sse": "supported"
+        },
+        "sources": [
+          "https://www.kimi.com/code/docs/en/kimi-code-cli/customization/skills.html",
+          "https://www.kimi.com/code/docs/en/kimi-code-cli/customization/mcp.html"
+        ]
+      }
     },
     {
       "id": "opencode",
@@ -70,7 +106,19 @@
         },
         { "scope": "project", "path": "opencode.json" },
         { "scope": "project", "path": ".opencode\\opencode.json" }
-      ]
+      ],
+      "compatibility": {
+        "skillMd": "supported",
+        "mcpTransports": {
+          "stdio": "supported",
+          "streamableHttp": "supported",
+          "sse": "unsupported"
+        },
+        "sources": [
+          "https://opencode.ai/docs/skills",
+          "https://opencode.ai/v2/docs/mcp-servers"
+        ]
+      }
     }
   ]
 }

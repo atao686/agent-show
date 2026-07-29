@@ -81,6 +81,52 @@ pub struct AgentDefinition {
     skill_locations: Vec<AssetLocationDefinition>,
     #[allow(dead_code)]
     mcp_config_locations: Vec<AssetLocationDefinition>,
+    #[serde(default)]
+    compatibility: CompatibilityDefinition,
+}
+
+impl AgentDefinition {
+    pub fn skill_md_support(&self) -> Option<CompatibilitySupport> {
+        self.compatibility.skill_md
+    }
+
+    pub fn mcp_transport_support(&self, transport: McpTransport) -> Option<CompatibilitySupport> {
+        match transport {
+            McpTransport::Stdio => self.compatibility.mcp_transports.stdio,
+            McpTransport::StreamableHttp => self.compatibility.mcp_transports.streamable_http,
+            McpTransport::Sse => self.compatibility.mcp_transports.sse,
+            McpTransport::Unknown => None,
+        }
+    }
+
+    pub fn compatibility_sources(&self) -> &[String] {
+        &self.compatibility.sources
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CompatibilityDefinition {
+    skill_md: Option<CompatibilitySupport>,
+    #[serde(default)]
+    mcp_transports: McpTransportCompatibilityDefinition,
+    #[serde(default)]
+    sources: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct McpTransportCompatibilityDefinition {
+    stdio: Option<CompatibilitySupport>,
+    streamable_http: Option<CompatibilitySupport>,
+    sse: Option<CompatibilitySupport>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CompatibilitySupport {
+    Supported,
+    Unsupported,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -295,6 +341,166 @@ pub struct McpSourceFindingDto {
     pub detail: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CapabilityRelation {
+    Visible,
+    Compatible,
+    Incompatible,
+    Unknown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CapabilityAssetKind {
+    Skill,
+    Mcp,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CapabilityOccurrenceRefDto {
+    pub id: i64,
+    pub scope: AssetScope,
+    pub project_root: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CapabilityCellDto {
+    pub agent_id: String,
+    pub relation: CapabilityRelation,
+    pub occurrences: Vec<CapabilityOccurrenceRefDto>,
+    pub definition_sources: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CapabilityRowDto {
+    pub asset_id: String,
+    pub asset_name: String,
+    pub asset_kind: CapabilityAssetKind,
+    pub cells: Vec<CapabilityCellDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CapabilityMatrixDto {
+    pub agents: Vec<CapabilityAgentDto>,
+    pub rows: Vec<CapabilityRowDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CapabilityAgentDto {
+    pub id: String,
+    pub name: String,
+}
+
+pub fn build_capability_matrix(
+    catalog: &AgentDefinitionCatalog,
+    skills: &SkillInventoryDto,
+    mcp: &McpInventoryDto,
+) -> CapabilityMatrixDto {
+    let agents = catalog
+        .agents()
+        .iter()
+        .map(|agent| CapabilityAgentDto {
+            id: agent.id.clone(),
+            name: agent.name.clone(),
+        })
+        .collect();
+    let mut rows = Vec::with_capacity(skills.assets.len() + mcp.assets.len());
+
+    for asset in &skills.assets {
+        rows.push(CapabilityRowDto {
+            asset_id: asset.id.clone(),
+            asset_name: asset.name.clone(),
+            asset_kind: CapabilityAssetKind::Skill,
+            cells: catalog
+                .agents()
+                .iter()
+                .map(|agent| {
+                    let occurrences = asset
+                        .occurrences
+                        .iter()
+                        .filter(|occurrence| occurrence.agent_ids.contains(&agent.id))
+                        .map(|occurrence| CapabilityOccurrenceRefDto {
+                            id: occurrence.id,
+                            scope: occurrence.scope,
+                            project_root: occurrence.project_root.clone(),
+                        })
+                        .collect::<Vec<_>>();
+                    capability_cell(agent, occurrences, agent.skill_md_support())
+                })
+                .collect(),
+        });
+    }
+
+    for asset in &mcp.assets {
+        rows.push(CapabilityRowDto {
+            asset_id: asset.id.clone(),
+            asset_name: asset.name.clone(),
+            asset_kind: CapabilityAssetKind::Mcp,
+            cells: catalog
+                .agents()
+                .iter()
+                .map(|agent| {
+                    let occurrences = asset
+                        .occurrences
+                        .iter()
+                        .filter(|occurrence| occurrence.agent_ids.contains(&agent.id))
+                        .map(|occurrence| CapabilityOccurrenceRefDto {
+                            id: occurrence.id,
+                            scope: occurrence.scope,
+                            project_root: occurrence.project_root.clone(),
+                        })
+                        .collect::<Vec<_>>();
+                    capability_cell(
+                        agent,
+                        occurrences,
+                        agent.mcp_transport_support(asset.transport),
+                    )
+                })
+                .collect(),
+        });
+    }
+
+    rows.sort_by(|left, right| {
+        left.asset_name
+            .to_lowercase()
+            .cmp(&right.asset_name.to_lowercase())
+            .then_with(|| left.asset_id.cmp(&right.asset_id))
+    });
+    CapabilityMatrixDto { agents, rows }
+}
+
+fn capability_cell(
+    agent: &AgentDefinition,
+    occurrences: Vec<CapabilityOccurrenceRefDto>,
+    support: Option<CompatibilitySupport>,
+) -> CapabilityCellDto {
+    let relation = if !occurrences.is_empty() {
+        CapabilityRelation::Visible
+    } else {
+        match support {
+            Some(CompatibilitySupport::Supported) => CapabilityRelation::Compatible,
+            Some(CompatibilitySupport::Unsupported) => CapabilityRelation::Incompatible,
+            None => CapabilityRelation::Unknown,
+        }
+    };
+    CapabilityCellDto {
+        agent_id: agent.id.clone(),
+        relation,
+        occurrences,
+        definition_sources: if relation == CapabilityRelation::Visible {
+            Vec::new()
+        } else {
+            agent.compatibility_sources().to_vec()
+        },
+    }
+}
+
 pub struct SnapshotRepository {
     database_path: PathBuf,
 }
@@ -459,6 +665,13 @@ impl SnapshotRepository {
             })?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(McpInventoryDto { assets, findings })
+    }
+
+    pub fn get_capability_matrix(&self) -> Result<CapabilityMatrixDto, AgentShowError> {
+        let catalog = AgentDefinitionCatalog::built_in()?;
+        let skills = self.get_skill_inventory()?;
+        let mcp = self.get_mcp_inventory()?;
+        Ok(build_capability_matrix(&catalog, &skills, &mcp))
     }
 
     pub fn preview_skill(&self, occurrence_id: i64) -> Result<SkillPreviewDto, AgentShowError> {

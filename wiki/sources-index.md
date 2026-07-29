@@ -1,5 +1,11 @@
 # 知识来源索引
 
+## 工单06新增来源
+
+- `wiki/capability-relations-and-project-scope.md`：四态优先级、项目 direct/inherited 和官方声明来源索引。
+- `src-tauri/tests/capability_matrix.rs`：关系引擎权威测试。
+- `src/screens/CapabilityMatrix.tsx`、`src/screens/ProjectBrowser.tsx`：矩阵与项目页面实现。
+
 ## 使用方式
 
 这里记录可复用的事实来源；`wiki/` 只沉淀结论，决策关键处回到原始文件核对。

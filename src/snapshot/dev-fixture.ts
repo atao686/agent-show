@@ -95,6 +95,16 @@ export const devFixtureClient: SnapshotClient = {
             validityDetail: "SKILL.md 元数据可解析",
             agentIds: ["codex"],
           },
+          {
+            id: 2,
+            sourcePath: "D:\\workspace\\demo\\.agents\\skills\\grilling",
+            scope: "project",
+            projectRoot: "D:\\workspace\\demo",
+            fingerprint: "fixture-project-fingerprint",
+            validity: "valid",
+            validityDetail: "项目 SKILL.md 元数据可解析",
+            agentIds: ["codex"],
+          },
         ],
       },
     ],
@@ -125,6 +135,50 @@ export const devFixtureClient: SnapshotClient = {
       },
     ],
     findings: [],
+  }),
+  getCapabilityMatrix: async () => ({
+    agents: [
+      { id: "claude-code", name: "Claude Code" },
+      { id: "codex", name: "Codex" },
+      { id: "kimi-cli", name: "Kimi CLI" },
+      { id: "opencode", name: "OpenCode" },
+    ],
+    rows: [
+      {
+        assetId: "skill:fixture",
+        assetName: "grilling",
+        assetKind: "skill",
+        cells: [
+          {
+            agentId: "claude-code",
+            relation: "compatible",
+            occurrences: [],
+            definitionSources: ["https://code.claude.com/docs/en/slash-commands"],
+          },
+          {
+            agentId: "codex",
+            relation: "visible",
+            occurrences: [
+              { id: 1, scope: "user" },
+              { id: 2, scope: "project", projectRoot: "D:\\workspace\\demo" },
+            ],
+            definitionSources: [],
+          },
+          {
+            agentId: "kimi-cli",
+            relation: "compatible",
+            occurrences: [],
+            definitionSources: ["https://www.kimi.com/code/docs/en/kimi-code-cli/customization/skills.html"],
+          },
+          {
+            agentId: "opencode",
+            relation: "compatible",
+            occurrences: [],
+            definitionSources: ["https://opencode.ai/docs/skills"],
+          },
+        ],
+      },
+    ],
   }),
   previewSkill: async (occurrenceId) => ({
     occurrenceId,

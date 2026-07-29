@@ -1,6 +1,6 @@
 # 06 — 能力矩阵与项目视图
 
-Status: ready-for-agent
+Status: completed
 
 ## Outcome
 
@@ -24,3 +24,9 @@ Status: ready-for-agent
 - 03
 - 04
 - 05
+
+## Comments
+
+- 2026-07-29：已完成四态矩阵、项目 direct/inherited 视图和 Agent compatible-but-not-visible。
+- 全量门禁：Rust 32 passed / 1 ignored；React 13 passed；fmt、Clippy、typecheck、Rust/前端 build 通过。
+- 浏览器运行环境没有可用会话；已在 Harness delivery evidence 记录 Testing Library、生产构建和静态安全审计替代证据。

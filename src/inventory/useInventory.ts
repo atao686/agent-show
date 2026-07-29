@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SnapshotClient } from "../snapshot/client";
 import type {
+  CapabilityMatrixDto,
   McpInventoryDto,
   ScanSnapshotDto,
   SkillInventoryDto,
@@ -22,6 +23,9 @@ export function useInventory(client: SnapshotClient) {
   const [mcp, setMcp] = useState<ResourceState<McpInventoryDto>>({
     loading: true,
   });
+  const [matrix, setMatrix] = useState<ResourceState<CapabilityMatrixDto>>({
+    loading: true,
+  });
   const [refreshing, setRefreshing] = useState(false);
   const [refreshFailed, setRefreshFailed] = useState(false);
   const generation = useRef(0);
@@ -29,9 +33,10 @@ export function useInventory(client: SnapshotClient) {
 
   const loadAssets = useCallback(
     async (currentGeneration: number) => {
-      const [skillResult, mcpResult] = await Promise.allSettled([
+      const [skillResult, mcpResult, matrixResult] = await Promise.allSettled([
         client.getSkillInventory(),
         client.getMcpInventory(),
+        client.getCapabilityMatrix(),
       ]);
       if (!alive.current || currentGeneration !== generation.current) return;
       setSkills((current) =>
@@ -43,6 +48,11 @@ export function useInventory(client: SnapshotClient) {
         mcpResult.status === "fulfilled"
           ? { data: mcpResult.value, loading: false }
           : { ...current, error: "mcp", loading: false },
+      );
+      setMatrix((current) =>
+        matrixResult.status === "fulfilled"
+          ? { data: matrixResult.value, loading: false }
+          : { ...current, error: "matrix", loading: false },
       );
     },
     [client],
@@ -84,6 +94,7 @@ export function useInventory(client: SnapshotClient) {
           setSnapshot({ error: "snapshot", loading: false });
           setSkills({ loading: false });
           setMcp({ loading: false });
+          setMatrix({ loading: false });
         }
       }
     }
@@ -94,5 +105,5 @@ export function useInventory(client: SnapshotClient) {
     };
   }, [client, loadAssets, refresh]);
 
-  return { snapshot, skills, mcp, refreshing, refreshFailed, refresh };
+  return { snapshot, skills, mcp, matrix, refreshing, refreshFailed, refresh };
 }
