@@ -1,6 +1,6 @@
 # 05 — Agent 首页与资产浏览界面
 
-Status: ready-for-agent
+Status: done
 
 ## Outcome
 
