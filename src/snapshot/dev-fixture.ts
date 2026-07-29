@@ -4,6 +4,7 @@ export const devFixtureClient: SnapshotClient = {
   getSnapshot: async () => ({
     scannedAt: new Date().toISOString(),
     source: "cached",
+    durationMs: 0,
     agents: [
       {
         id: "claude-code",

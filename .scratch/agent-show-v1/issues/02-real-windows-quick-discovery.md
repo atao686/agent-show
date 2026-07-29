@@ -1,6 +1,6 @@
 # 02 — Windows 快速发现
 
-Status: ready-for-agent
+Status: done
 
 ## Outcome
 
@@ -23,3 +23,12 @@ Status: ready-for-agent
 ## Dependencies
 
 - 01
+
+## Delivery
+
+- Branch: `agent/windows-quick-discovery`
+- Harness evidence:
+  `.harness/changes/large-windows-quick-discovery-20260729/`
+- Acceptance machine: first full path 45 ms, second incremental path 24 ms.
+- Baseline: Claude Code `config-only`, Codex/Kimi CLI `command-available`,
+  OpenCode `not-found`.

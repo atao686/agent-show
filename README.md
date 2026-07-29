@@ -11,9 +11,12 @@ MCP Server；它不会修改配置、运行 Agent 或连接 MCP。
 - Tauri 2 Windows 桌面壳、只读 command 边界和本地 SQLite 快照已经贯通。
 - 声明式 Agent Definition Catalog 已包含 Claude Code、Codex、Kimi CLI、
   OpenCode。
-- fixture-backed 主扫描链可以从 Discovery Evidence 推导 Agent Presence
-  State，持久化后再查询前端 DTO。
-- 真实 Windows PATH/配置发现正在工单 02 中实施。
+- 真实 Windows 快速发现已经接入：PATH 多实例、标准配置证据、可信 npm
+  包版本、五种 Agent Presence State、增量元数据缓存和扫描耗时都会进入
+  SQLite 脱敏快照。
+- 首页先显示缓存快照，再自动运行只读快速发现；失败时保留已有缓存。
+- 当前验收机基线为 Claude Code“仅有配置”、Codex/Kimi CLI“命令可用”、
+  OpenCode“未发现”，production smoke 完整链路为 45 ms/24 ms。
 
 ## 本地运行前端
 
@@ -33,6 +36,15 @@ npm.cmd run check
 npm.cmd run build
 npm.cmd run tauri info
 ```
+
+Rust 后端与本机 production smoke：
+
+```powershell
+cargo test --manifest-path src-tauri/Cargo.toml
+cargo test --manifest-path src-tauri/Cargo.toml --test acceptance_machine -- --ignored --nocapture
+```
+
+production smoke 默认忽略，因为它断言当前 Windows 验收机的具体安装基线。
 
 构建桌面应用还需要：
 

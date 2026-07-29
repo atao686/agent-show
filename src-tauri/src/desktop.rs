@@ -1,9 +1,10 @@
 use std::{fs, path::PathBuf};
 
 use tauri::{Manager, State};
-use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-use crate::{ScanSnapshotDto, SnapshotRepository, run_fixture_discovery};
+use crate::{
+    ScanSnapshotDto, SnapshotRepository, run_fixture_discovery, run_windows_quick_discovery,
+};
 
 struct AppState {
     database_path: PathBuf,
@@ -17,8 +18,8 @@ fn get_snapshot(state: State<'_, AppState>) -> Result<ScanSnapshotDto, String> {
 }
 
 #[tauri::command]
-fn run_quick_discovery() -> Result<(), String> {
-    Err("Windows quick discovery is not implemented yet".to_owned())
+fn run_quick_discovery(state: State<'_, AppState>) -> Result<(), String> {
+    run_windows_quick_discovery(&state.database_path).map_err(|error| error.to_string())
 }
 
 pub fn run_desktop() {
@@ -29,10 +30,7 @@ pub fn run_desktop() {
             let database_path = app_data_directory.join("snapshot.db");
 
             if !database_path.exists() {
-                let scanned_at = OffsetDateTime::now_utc()
-                    .format(&Rfc3339)
-                    .map_err(|error| std::io::Error::other(error.to_string()))?;
-                run_fixture_discovery(&database_path, &scanned_at, Vec::new())
+                run_fixture_discovery(&database_path, "1970-01-01T00:00:00Z", Vec::new())
                     .map_err(|error| std::io::Error::other(error.to_string()))?;
             }
 

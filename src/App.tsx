@@ -75,16 +75,27 @@ export function App({ client }: { client: SnapshotClient }) {
   useEffect(() => {
     let alive = true;
 
-    client
-      .getSnapshot()
-      .then((nextSnapshot) => {
+    async function loadAndRefresh() {
+      try {
+        const cachedSnapshot = await client.getSnapshot();
         if (!alive) return;
-        setSnapshot(nextSnapshot);
-        setSelectedId(nextSnapshot.agents[0]?.id);
-      })
-      .catch(() => {
+        setSnapshot(cachedSnapshot);
+        setSelectedId(cachedSnapshot.agents[0]?.id);
+      } catch {
         if (alive) setError("无法读取本机快照");
-      });
+        return;
+      }
+
+      try {
+        await client.runQuickDiscovery();
+        const refreshedSnapshot = await client.getSnapshot();
+        if (alive) setSnapshot(refreshedSnapshot);
+      } catch {
+        // A refresh failure must not discard the already displayed cache.
+      }
+    }
+
+    void loadAndRefresh();
 
     return () => {
       alive = false;

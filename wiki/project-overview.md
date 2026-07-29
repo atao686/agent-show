@@ -1,0 +1,52 @@
+# 项目概览
+
+## 产品目标
+
+Agent Show 是只读、离线的 Windows 本机 Agent 资产浏览器，用于展示
+Claude Code、Codex、Kimi CLI、OpenCode 及其 Skill/MCP 关系。
+
+## 目标用户
+
+在同一台 Windows 电脑上使用多个 AI 编程 Agent、但难以确认安装位置和
+能力可见关系的开发者。
+
+## 当前可用切片
+
+Tauri 2 + React 桌面壳、声明式 Agent Definition Catalog、真实 Windows
+快速发现、SQLite 扫描快照和 discovery-to-snapshot 主测试边界已经贯通。
+
+## 技术栈
+
+- Tauri 2、Rust 2024、rusqlite
+- React 19、TypeScript、Vite、Vitest
+- Windows WebView2
+
+## 关键模块
+
+- `src-tauri/src/lib.rs`：领域结论、SQLite 和前端 DTO
+- `src-tauri/src/desktop.rs`：Tauri 命令与应用生命周期
+- `src-tauri/src/windows.rs`：只读 Windows 快速发现适配器
+- `src-tauri/definitions/agents.json`：内置 Agent 定义
+- `src/`：Agent 指挥台前端
+
+## 数据与集成
+
+Rust 后端只读本机证据并保存脱敏 SQLite 扫描快照。前端不直接读取
+文件系统、注册表、包管理器或数据库。首版不联网。
+
+## 构建与验证
+
+主要命令见 `.harness/rules/quality-gates.md`。验收机 production smoke 位于
+`src-tauri/tests/acceptance_machine.rs`，默认忽略，需显式 `--ignored` 执行。
+
+## 知识来源
+
+详见 `wiki/sources-index.md`。
+
+## 领域说明
+
+术语以 `CONTEXT.md` 为准，架构约束以 `docs/adr/` 为准。
+
+## 待确认问题
+
+- 首个公开 Windows 安装包在本机验收基线通过后再决定发布方式。

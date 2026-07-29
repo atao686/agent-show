@@ -4,12 +4,21 @@
 //! Platform evidence sources feed this boundary; they never execute an Agent.
 
 mod desktop;
+pub mod windows;
 
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    time::Instant,
+};
 
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+
+use crate::windows::{
+    PackageRecordCacheEntry, WindowsEnvironment, discover_windows_evidence_incremental,
+};
 
 pub use desktop::run_desktop;
 
@@ -21,6 +30,8 @@ pub enum AgentShowError {
     Database(#[from] rusqlite::Error),
     #[error("built-in Agent Definition Catalog is invalid")]
     DefinitionCatalog(#[from] serde_json::Error),
+    #[error("scan timestamp could not be formatted")]
+    Timestamp(#[from] time::error::Format),
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -46,10 +57,10 @@ impl AgentDefinitionCatalog {
 pub struct AgentDefinition {
     pub id: String,
     pub name: String,
-    #[allow(dead_code)]
     command_candidates: Vec<String>,
-    #[allow(dead_code)]
     config_evidence: Vec<String>,
+    #[serde(default)]
+    package_names: Vec<String>,
     #[allow(dead_code)]
     skill_locations: Vec<AssetLocationDefinition>,
     #[allow(dead_code)]
@@ -91,29 +102,46 @@ impl EvidenceKind {
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct DiscoveryEvidenceFixture {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiscoveryEvidence {
     pub agent_id: String,
     pub kind: EvidenceKind,
     pub path: String,
     pub detail: String,
+    pub selected_by_path: bool,
+    pub version: Option<String>,
 }
 
-impl DiscoveryEvidenceFixture {
+impl DiscoveryEvidence {
     pub fn new(
         agent_id: impl Into<String>,
         kind: EvidenceKind,
         path: impl Into<String>,
         detail: impl Into<String>,
     ) -> Self {
+        let selected_by_path = kind == EvidenceKind::PathCommand;
         Self {
             agent_id: agent_id.into(),
             kind,
             path: path.into(),
             detail: detail.into(),
+            selected_by_path,
+            version: None,
         }
     }
+
+    pub fn with_selected_by_path(mut self, selected_by_path: bool) -> Self {
+        self.selected_by_path = selected_by_path;
+        self
+    }
+
+    pub fn with_version(mut self, version: impl Into<String>) -> Self {
+        self.version = Some(version.into());
+        self
+    }
 }
+
+pub type DiscoveryEvidenceFixture = DiscoveryEvidence;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -160,6 +188,7 @@ pub struct AgentRuntimeDto {
 pub struct ScanSnapshotDto {
     pub scanned_at: String,
     pub source: String,
+    pub duration_ms: u64,
     pub agents: Vec<AgentRuntimeDto>,
 }
 
@@ -181,10 +210,16 @@ impl SnapshotRepository {
         let connection = Connection::open(&self.database_path)?;
         migrate(&connection)?;
 
-        let (scanned_at, source) = connection.query_row(
-            "SELECT scanned_at, source FROM scan_metadata WHERE id = 1",
+        let (scanned_at, source, duration_ms) = connection.query_row(
+            "SELECT scanned_at, source, duration_ms FROM scan_metadata WHERE id = 1",
             [],
-            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, u64>(2)?,
+                ))
+            },
         )?;
 
         let mut agent_statement = connection.prepare(
@@ -226,8 +261,30 @@ impl SnapshotRepository {
         Ok(ScanSnapshotDto {
             scanned_at,
             source,
+            duration_ms,
             agents,
         })
+    }
+
+    fn package_record_cache(&self) -> Result<Vec<PackageRecordCacheEntry>, AgentShowError> {
+        let connection = Connection::open(&self.database_path)?;
+        migrate(&connection)?;
+        let mut statement = connection.prepare(
+            "SELECT path, size_bytes, modified_unix_ms, package_name, version
+             FROM discovery_file_cache
+             ORDER BY path",
+        )?;
+        Ok(statement
+            .query_map([], |row| {
+                Ok(PackageRecordCacheEntry {
+                    path: row.get(0)?,
+                    size_bytes: row.get(1)?,
+                    modified_unix_ms: row.get(2)?,
+                    package_name: row.get(3)?,
+                    version: row.get(4)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?)
     }
 }
 
@@ -235,6 +292,37 @@ pub fn run_fixture_discovery(
     database_path: impl AsRef<Path>,
     scanned_at: &str,
     evidence: Vec<DiscoveryEvidenceFixture>,
+) -> Result<(), AgentShowError> {
+    persist_discovery(database_path, scanned_at, 0, evidence, Vec::new())
+}
+
+pub fn run_windows_quick_discovery(database_path: impl AsRef<Path>) -> Result<(), AgentShowError> {
+    let started = Instant::now();
+    let repository = SnapshotRepository::open(&database_path)?;
+    let cached_package_records = repository.package_record_cache()?;
+    let catalog = AgentDefinitionCatalog::built_in()?;
+    let discovery = discover_windows_evidence_incremental(
+        &catalog,
+        &WindowsEnvironment::current(),
+        &cached_package_records,
+    );
+    let scanned_at = OffsetDateTime::now_utc().format(&Rfc3339)?;
+    let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    persist_discovery(
+        database_path,
+        &scanned_at,
+        duration_ms,
+        discovery.evidence,
+        discovery.package_records,
+    )
+}
+
+fn persist_discovery(
+    database_path: impl AsRef<Path>,
+    scanned_at: &str,
+    duration_ms: u64,
+    evidence: Vec<DiscoveryEvidence>,
+    package_records: Vec<PackageRecordCacheEntry>,
 ) -> Result<(), AgentShowError> {
     let mut connection = Connection::open(database_path)?;
     migrate(&connection)?;
@@ -244,6 +332,7 @@ pub fn run_fixture_discovery(
     transaction.execute("DELETE FROM runtime_installations", [])?;
     transaction.execute("DELETE FROM discovery_evidence", [])?;
     transaction.execute("DELETE FROM agent_runtimes", [])?;
+    transaction.execute("DELETE FROM discovery_file_cache", [])?;
 
     for (ordinal, definition) in catalog.agents().iter().enumerate() {
         let agent_id = definition.id.as_str();
@@ -284,13 +373,14 @@ pub fn run_fixture_discovery(
             ) {
                 transaction.execute(
                     "INSERT INTO runtime_installations
-                        (agent_id, path, selected_by_path, ordinal)
-                     VALUES (?1, ?2, ?3, ?4)",
+                        (agent_id, path, selected_by_path, version, ordinal)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
                     params![
                         agent_id,
                         item.path,
-                        item.kind == EvidenceKind::PathCommand,
-                        evidence_ordinal as i64
+                        item.selected_by_path,
+                        item.version.as_deref(),
+                        evidence_ordinal as i64,
                     ],
                 )?;
             }
@@ -298,13 +388,28 @@ pub fn run_fixture_discovery(
     }
 
     transaction.execute(
-        "INSERT INTO scan_metadata (id, scanned_at, source)
-         VALUES (1, ?1, 'quick-discovery')
+        "INSERT INTO scan_metadata (id, scanned_at, source, duration_ms)
+         VALUES (1, ?1, 'quick-discovery', ?2)
          ON CONFLICT(id) DO UPDATE SET
            scanned_at = excluded.scanned_at,
-           source = excluded.source",
-        [scanned_at],
+           source = excluded.source,
+           duration_ms = excluded.duration_ms",
+        params![scanned_at, duration_ms],
     )?;
+    for record in package_records {
+        transaction.execute(
+            "INSERT INTO discovery_file_cache
+                (path, size_bytes, modified_unix_ms, package_name, version)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                record.path,
+                record.size_bytes,
+                record.modified_unix_ms,
+                record.package_name,
+                record.version,
+            ],
+        )?;
+    }
     transaction.commit()?;
     Ok(())
 }
@@ -315,7 +420,8 @@ fn migrate(connection: &Connection) -> Result<(), rusqlite::Error> {
          CREATE TABLE IF NOT EXISTS scan_metadata (
            id INTEGER PRIMARY KEY CHECK (id = 1),
            scanned_at TEXT NOT NULL,
-           source TEXT NOT NULL
+           source TEXT NOT NULL,
+           duration_ms INTEGER NOT NULL DEFAULT 0
          );
          CREATE TABLE IF NOT EXISTS agent_runtimes (
            id TEXT PRIMARY KEY,
@@ -331,6 +437,7 @@ fn migrate(connection: &Connection) -> Result<(), rusqlite::Error> {
            agent_id TEXT NOT NULL REFERENCES agent_runtimes(id) ON DELETE CASCADE,
            path TEXT NOT NULL,
            selected_by_path INTEGER NOT NULL,
+           version TEXT,
            ordinal INTEGER NOT NULL
          );
          CREATE TABLE IF NOT EXISTS discovery_evidence (
@@ -340,8 +447,41 @@ fn migrate(connection: &Connection) -> Result<(), rusqlite::Error> {
            path TEXT NOT NULL,
            detail TEXT NOT NULL,
            ordinal INTEGER NOT NULL
+         );
+         CREATE TABLE IF NOT EXISTS discovery_file_cache (
+           path TEXT PRIMARY KEY,
+           size_bytes INTEGER NOT NULL,
+           modified_unix_ms INTEGER NOT NULL,
+           package_name TEXT NOT NULL,
+           version TEXT NOT NULL
          );",
-    )
+    )?;
+    ensure_column(
+        connection,
+        "scan_metadata",
+        "duration_ms",
+        "INTEGER NOT NULL DEFAULT 0",
+    )?;
+    ensure_column(connection, "runtime_installations", "version", "TEXT")?;
+    Ok(())
+}
+
+fn ensure_column(
+    connection: &Connection,
+    table: &str,
+    column: &str,
+    definition: &str,
+) -> Result<(), rusqlite::Error> {
+    let mut statement = connection.prepare(&format!("PRAGMA table_info({table})"))?;
+    let columns = statement
+        .query_map([], |row| row.get::<_, String>(1))?
+        .collect::<Result<Vec<_>, _>>()?;
+    if !columns.iter().any(|existing| existing == column) {
+        connection.execute_batch(&format!(
+            "ALTER TABLE {table} ADD COLUMN {column} {definition}"
+        ))?;
+    }
+    Ok(())
 }
 
 fn derive_presence(evidence: &[&DiscoveryEvidenceFixture]) -> AgentPresence {
@@ -395,7 +535,7 @@ fn query_installations(
     agent_id: &str,
 ) -> Result<Vec<RuntimeInstallationDto>, rusqlite::Error> {
     let mut statement = connection.prepare(
-        "SELECT path, selected_by_path
+        "SELECT path, selected_by_path, version
          FROM runtime_installations
          WHERE agent_id = ?1
          ORDER BY ordinal",
@@ -405,7 +545,7 @@ fn query_installations(
             Ok(RuntimeInstallationDto {
                 path: row.get(0)?,
                 selected_by_path: row.get(1)?,
-                version: None,
+                version: row.get(2)?,
             })
         })?
         .collect()

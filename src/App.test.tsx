@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
 import { App } from "./App";
 import type { SnapshotClient } from "./snapshot/client";
 
@@ -7,6 +7,7 @@ const currentMachineBaseline: SnapshotClient = {
   getSnapshot: async () => ({
     scannedAt: "2026-07-29T10:30:00+08:00",
     source: "cached",
+    durationMs: 0,
     agents: [
       {
         id: "claude-code",
@@ -98,4 +99,28 @@ test("用户打开应用时可从缓存快照识别四个 Agent 的存在状态"
     "未发现",
   );
   expect(screen.getByText("缓存快照 · 2026-07-29 10:30")).toBeVisible();
+});
+
+test("缓存首屏完成后自动运行快速发现", async () => {
+  const runQuickDiscovery = vi.fn(async () => undefined);
+  render(
+    <App client={{ ...currentMachineBaseline, runQuickDiscovery }} />,
+  );
+
+  expect(await screen.findByRole("heading", { name: "本机 Agent" })).toBeVisible();
+  await waitFor(() => expect(runQuickDiscovery).toHaveBeenCalledOnce());
+});
+
+test("后台快速发现失败时仍保留缓存快照", async () => {
+  const runQuickDiscovery = vi.fn(async () => {
+    throw new Error("controlled refresh failure");
+  });
+  render(<App client={{ ...currentMachineBaseline, runQuickDiscovery }} />);
+
+  expect(await screen.findByRole("heading", { name: "本机 Agent" })).toBeVisible();
+  await waitFor(() => expect(runQuickDiscovery).toHaveBeenCalledOnce());
+  expect(screen.getByRole("button", { name: /Codex/ })).toHaveTextContent(
+    "命令可用",
+  );
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });

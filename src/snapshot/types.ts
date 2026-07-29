@@ -31,5 +31,6 @@ export interface AgentRuntimeDto {
 export interface ScanSnapshotDto {
   scannedAt: string;
   source: "cached" | "quick-discovery";
+  durationMs: number;
   agents: AgentRuntimeDto[];
 }

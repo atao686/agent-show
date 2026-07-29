@@ -4,8 +4,9 @@
     {
       "id": "claude-code",
       "name": "Claude Code",
-      "commandCandidates": ["claude", "claude.exe", "claude.cmd"],
+      "commandCandidates": ["claude.exe", "claude.cmd", "claude"],
       "configEvidence": ["%USERPROFILE%\\.claude"],
+      "packageNames": ["@anthropic-ai/claude-code"],
       "skillLocations": [
         { "scope": "user", "path": "%USERPROFILE%\\.claude\\skills" },
         { "scope": "project", "path": ".claude\\skills" }
@@ -18,11 +19,12 @@
     {
       "id": "codex",
       "name": "Codex",
-      "commandCandidates": ["codex", "codex.exe", "codex.cmd"],
+      "commandCandidates": ["codex.exe", "codex.cmd", "codex"],
       "configEvidence": [
         "%USERPROFILE%\\.codex",
         "%USERPROFILE%\\.agents"
       ],
+      "packageNames": ["@openai/codex"],
       "skillLocations": [
         { "scope": "user", "path": "%USERPROFILE%\\.codex\\skills" },
         { "scope": "user", "path": "%USERPROFILE%\\.agents\\skills" },
@@ -36,8 +38,9 @@
     {
       "id": "kimi-cli",
       "name": "Kimi CLI",
-      "commandCandidates": ["kimi", "kimi.exe", "kimi.cmd"],
+      "commandCandidates": ["kimi.exe", "kimi.cmd", "kimi"],
       "configEvidence": ["%USERPROFILE%\\.kimi"],
+      "packageNames": ["kimi-cli"],
       "skillLocations": [
         { "scope": "user", "path": "%USERPROFILE%\\.kimi\\skills" },
         { "scope": "project", "path": ".kimi\\skills" }
@@ -47,11 +50,12 @@
     {
       "id": "opencode",
       "name": "OpenCode",
-      "commandCandidates": ["opencode", "opencode.exe", "opencode.cmd"],
+      "commandCandidates": ["opencode.exe", "opencode.cmd", "opencode"],
       "configEvidence": [
         "%APPDATA%\\opencode",
         "%USERPROFILE%\\.config\\opencode"
       ],
+      "packageNames": ["opencode-ai"],
       "skillLocations": [
         {
           "scope": "user",

@@ -1,0 +1,34 @@
+# 知识来源索引
+
+## 使用方式
+
+这里记录可复用的事实来源；`wiki/` 只沉淀结论，决策关键处回到原始文件核对。
+
+## 代码来源
+
+| 名称 | 路径 | 何时查阅 | 状态 |
+| --- | --- | --- | --- |
+| Rust discovery-to-snapshot 边界 | `src-tauri/src/`、`src-tauri/tests/` | 后端发现、持久化、DTO 变更 | authoritative |
+| Windows 验收机 smoke | `src-tauri/tests/acceptance_machine.rs` | 本机基线、3 秒预算、只读元数据对比 | acceptance-only |
+| Agent Definition Catalog | `src-tauri/definitions/agents.json` | Agent 识别知识与默认路径 | authoritative |
+| React UI | `src/` | 前端展示与命令调用 | authoritative |
+
+## 文档来源
+
+| 名称 | 路径 | 何时查阅 | 状态 |
+| --- | --- | --- | --- |
+| 产品 Spec 与工单 | `.scratch/agent-show-v1/` | 范围、验收、任务顺序 | user-maintained |
+| 领域词汇 | `CONTEXT.md` | 命名与领域边界 | authoritative |
+| ADR | `docs/adr/` | 架构与安全决策 | authoritative |
+| 产品规格 | `docs/product-spec.md` | 产品行为与非目标 | authoritative |
+
+## 运行与验证来源
+
+| 名称 | 路径 | 何时查阅 | 状态 |
+| --- | --- | --- | --- |
+| npm/Rust 配置 | `package.json`、`src-tauri/Cargo.toml` | 构建、测试、依赖 | authoritative |
+| GitHub 仓库 | `https://github.com/atao686/agent-show` | 远端分支与交付 | external |
+
+## 待确认来源
+
+- Windows 包管理器记录在实现真实安装发现时按实际证据补充。
