@@ -1,6 +1,6 @@
 # 01 — 工程骨架与主扫描链
 
-Status: in-progress
+Status: completed
 
 ## Outcome
 
@@ -42,3 +42,5 @@ Status: in-progress
 - 2026-07-29：完成声明式 Agent Definition Catalog、fixture evidence →
   Presence State → SQLite → frontend DTO 主链、Tauri command 边界和 Windows
   debug EXE。Rust 测试、Clippy、前端测试、类型检查和无 bundle 桌面构建通过。
+- 2026-07-29：V1 收尾核对确认实现提交 `9e3a82b` 已进入 `main`，状态修正为
+  `completed`。

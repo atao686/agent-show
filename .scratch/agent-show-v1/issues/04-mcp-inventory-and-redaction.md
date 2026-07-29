@@ -1,6 +1,6 @@
 # 04 — MCP 资产与后端脱敏
 
-Status: ready-for-agent
+Status: completed
 
 ## Outcome
 
@@ -25,3 +25,9 @@ Status: ready-for-agent
 
 - 01
 - 02
+
+## Comments
+
+- 2026-07-29：MCP 解析、强制脱敏、Occurrence/Logical Asset、SQLite 安全快照、
+  Tauri DTO 与 production quick discovery 已交付；实现提交 `6eac1b0` 已进入
+  `main`，对应 Harness 变更全部为 `delivered`。
