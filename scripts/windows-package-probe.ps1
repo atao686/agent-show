@@ -122,6 +122,7 @@ try {
         exitedAfterClose = $exitedAfterClose
         exitCode = if ($exitedAfterClose) { $process.ExitCode } else { $null }
         appDataProbeRoot = $probeRoot
+        appDataProbeRetained = $false
     }
     $result | ConvertTo-Json -Depth 4
 
@@ -142,5 +143,8 @@ finally {
     $env:APPDATA = $previousAppData
     if ($null -ne $process -and -not $process.HasExited) {
         Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+    }
+    if (Test-Path -LiteralPath $probeRoot) {
+        Remove-Item -LiteralPath $probeRoot -Recurse -Force
     }
 }

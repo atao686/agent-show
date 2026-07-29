@@ -12,11 +12,12 @@ Rust 1.97.1、Node 24.18.0。
 
 packaged probe：
 
-- process count 8；idle CPU 0.13%
-- host working set 26.03 MiB
-- process-tree working-set sum 395.62 MiB；private bytes 198.04 MiB
+- process count 8；idle CPU 0%
+- host working set 38.99 MiB
+- process-tree working-set sum 391.21 MiB；private bytes 189.66 MiB
 - remote TCP 0
 - close requested true；10 秒内退出 true；exit code 0
+- isolated APPDATA 在探针结束后自动清理
 
 当前机器 Agent baseline 与 Spec 一致；LICENSE/NOTICE 位于 release resources。
 安装器未执行、未签名、未发布。
