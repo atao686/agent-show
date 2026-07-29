@@ -251,6 +251,7 @@ function makeClient(overrides: Partial<SnapshotClient> = {}): SnapshotClient {
     getSkillInventory: async () => skills,
     getMcpInventory: async () => mcp,
     getCapabilityMatrix: async () => matrix,
+    pickDeepDiscoveryRoots: async () => [],
     startDeepDiscovery: async () => "completed",
     cancelDeepDiscovery: async () => false,
     clearCache: async () => undefined,
@@ -502,6 +503,84 @@ test("深度发现无根时禁用启动并对 Windows 路径去重", async () =>
   );
   await waitFor(() => expect(getSnapshot).toHaveBeenCalledTimes(2));
   expect(screen.getByText(/new complete sanitized snapshot is loaded/)).toBeVisible();
+});
+
+test("native directory selection adds multiple deduplicated roots without starting a scan", async () => {
+  localStorage.setItem("agent-show.locale", "en-US");
+  const pickDeepDiscoveryRoots = vi.fn(async () => [
+    "D:/Work/Repo/",
+    "d:\\work\\repo",
+    "E:\\portable-tools\\",
+  ]);
+  const startDeepDiscovery = vi.fn(async () => "completed" as const);
+  render(
+    <App
+      client={makeClient({
+        pickDeepDiscoveryRoots,
+        startDeepDiscovery,
+      })}
+    />,
+  );
+  fireEvent.click(
+    within(await screen.findByRole("navigation")).getByRole("button", {
+      name: "Deep Discovery",
+    }),
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Select folders" }));
+
+  const roots = await screen.findByLabelText("Deep discovery roots");
+  await waitFor(() =>
+    expect(within(roots).getAllByRole("article")).toHaveLength(2),
+  );
+  expect(roots).toHaveTextContent("D:\\Work\\Repo");
+  expect(roots).toHaveTextContent("E:\\portable-tools");
+  expect(startDeepDiscovery).not.toHaveBeenCalled();
+});
+
+test("cancelling native directory selection leaves roots empty", async () => {
+  localStorage.setItem("agent-show.locale", "en-US");
+  const pickDeepDiscoveryRoots = vi.fn(async () => []);
+  render(<App client={makeClient({ pickDeepDiscoveryRoots })} />);
+  fireEvent.click(
+    within(await screen.findByRole("navigation")).getByRole("button", {
+      name: "Deep Discovery",
+    }),
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Select folders" }));
+
+  await waitFor(() => expect(pickDeepDiscoveryRoots).toHaveBeenCalledTimes(1));
+  expect(screen.getByText(/No roots added/)).toBeVisible();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("directory picker disables scan controls while open and hides backend errors", async () => {
+  localStorage.setItem("agent-show.locale", "en-US");
+  let rejectPicker: ((reason?: unknown) => void) | undefined;
+  const pickDeepDiscoveryRoots = vi.fn(
+    () =>
+      new Promise<string[]>((_resolve, reject) => {
+        rejectPicker = reject;
+      }),
+  );
+  render(<App client={makeClient({ pickDeepDiscoveryRoots })} />);
+  fireEvent.click(
+    within(await screen.findByRole("navigation")).getByRole("button", {
+      name: "Deep Discovery",
+    }),
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Select folders" }));
+
+  expect(screen.getByRole("button", { name: "Selecting…" })).toBeDisabled();
+  expect(screen.getByRole("textbox", { name: "Directory path" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Scan these roots" })).toBeDisabled();
+  rejectPicker?.(new Error("raw native dialog detail"));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "folder picker could not be opened",
+  );
+  expect(document.body).not.toHaveTextContent("raw native dialog detail");
 });
 
 test("深度发现显示单调进度并可立即取消", async () => {

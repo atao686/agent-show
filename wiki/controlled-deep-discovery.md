@@ -2,7 +2,7 @@
 
 ## 用户工作流
 
-用户在“深度发现”页显式录入一个或多个根目录，确认后启动扫描。Agent Show 不枚举磁盘，也不存在空根目录时的全盘扫描 fallback。
+用户在“深度发现”页通过 Windows 原生多目录选择器或手工路径显式添加一个或多个根目录，确认后启动扫描。取消选择只返回空结果，不会启动扫描。Agent Show 不枚举磁盘，也不存在空根目录时的全盘扫描 fallback。
 
 扫描进度只包含根路径、已处理条目数、候选数、阶段和终态。用户可取消；同一时间只允许一个活动扫描。
 
@@ -23,3 +23,8 @@
 ## 安全边界
 
 扫描只读取目录项和声明位置，不执行 Agent 或 MCP，不修改目标文件，不持久化 Skill/MCP 正文或秘密。权威实现与测试见 `src-tauri/src/deep.rs`、`src-tauri/tests/deep_discovery.rs` 和 `src-tauri/tests/deep_snapshot.rs`。
+
+原生选择器只在 Rust 侧通过 `tauri-plugin-dialog` 调用，并由专用
+`pick_deep_discovery_roots` command 返回路径。前端没有
+`@tauri-apps/plugin-dialog`，主窗口也没有 `dialog:*` 或 `fs:*` capability；
+选择目录本身不会授予 WebView 通用文件系统访问权。

@@ -16,7 +16,7 @@ MCP Server；它不会修改配置、运行 Agent 或连接 MCP。
   包版本、五种 Agent Presence State、增量元数据缓存和扫描耗时都会进入
   SQLite 脱敏快照。
 - 首页先显示缓存快照，再自动运行只读快速发现；失败时保留已有缓存。
-- 用户可显式选择根目录运行/取消有界深度发现，也可在设置页只清除
+- 用户可通过 Windows 原生多目录选择器或手工路径显式添加根目录，运行/取消有界深度发现，也可在设置页只清除
   Agent Show 自己的 SQLite 索引。
 - 当前验收机基线为 Claude Code“仅有配置”、Codex/Kimi CLI“命令可用”、
   OpenCode“未发现”，最近 production smoke 完整链路为 79 ms/36 ms。

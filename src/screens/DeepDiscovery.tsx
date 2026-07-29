@@ -31,8 +31,11 @@ export function DeepDiscovery({
   const [status, setStatus] = useState<DeepStatus>("idle");
   const [progress, setProgress] = useState<DeepDiscoveryProgressDto>();
   const [error, setError] = useState(false);
+  const [pickerError, setPickerError] = useState(false);
+  const [pickerActive, setPickerActive] = useState(false);
   const [commandActive, setCommandActive] = useState(false);
   const running = commandActive;
+  const controlsBusy = running || pickerActive;
   const rootKeys = useMemo(() => new Set(roots.map(rootKey)), [roots]);
 
   useEffect(() => {
@@ -68,8 +71,22 @@ export function DeepDiscovery({
     setPathInput("");
   }
 
+  async function pickRoots() {
+    if (controlsBusy) return;
+    setPickerError(false);
+    setPickerActive(true);
+    try {
+      const selected = await client.pickDeepDiscoveryRoots();
+      setRoots((current) => mergeRoots(current, selected));
+    } catch {
+      setPickerError(true);
+    } finally {
+      setPickerActive(false);
+    }
+  }
+
   async function start() {
-    if (roots.length === 0 || running) return;
+    if (roots.length === 0 || controlsBusy) return;
     setError(false);
     setProgress({
       roots,
@@ -118,12 +135,21 @@ export function DeepDiscovery({
       <div className="deep-workspace">
         <section className="surface-card deep-roots">
           <h2>{t("deepRoots")}</h2>
+          <button
+            className="directory-picker-button"
+            type="button"
+            disabled={controlsBusy}
+            onClick={() => void pickRoots()}
+          >
+            {pickerActive ? t("selectingRoots") : t("selectRoots")}
+          </button>
+          <p className="directory-picker-note">{t("selectRootsHint")}</p>
           <label htmlFor="deep-root-path">{t("deepPathLabel")}</label>
           <span className="deep-path-entry">
             <input
               id="deep-root-path"
               value={pathInput}
-              disabled={running}
+              disabled={controlsBusy}
               placeholder={t("deepPathPlaceholder")}
               onChange={(event) => setPathInput(event.target.value)}
               onKeyDown={(event) => {
@@ -135,7 +161,7 @@ export function DeepDiscovery({
             />
             <button
               type="button"
-              disabled={running || !pathInput.trim()}
+              disabled={controlsBusy || !pathInput.trim()}
               onClick={addRoot}
             >
               {t("addRoot")}
@@ -150,7 +176,7 @@ export function DeepDiscovery({
                   <code>{root}</code>
                   <button
                     type="button"
-                    disabled={running}
+                    disabled={controlsBusy}
                     aria-label={`${t("removeRoot")} ${root}`}
                     onClick={() =>
                       setRoots((current) =>
@@ -169,7 +195,7 @@ export function DeepDiscovery({
             <button
               className="refresh-button"
               type="button"
-              disabled={roots.length === 0 || running}
+              disabled={roots.length === 0 || controlsBusy}
               onClick={() => void start()}
             >
               {running ? t("deepRunning") : t("startDeepDiscovery")}
@@ -183,6 +209,11 @@ export function DeepDiscovery({
               {t("cancelDeepDiscovery")}
             </button>
           </div>
+          {pickerError && (
+            <p className="inline-notice deep-result" role="alert">
+              {t("rootPickerFailed")}
+            </p>
+          )}
         </section>
 
         <section className="surface-card deep-progress" aria-live="polite">
@@ -236,4 +267,18 @@ function normalizeDisplayRoot(value: string) {
 
 function rootKey(value: string) {
   return normalizeDisplayRoot(value).toLocaleLowerCase();
+}
+
+function mergeRoots(current: string[], selected: string[]) {
+  const merged = [...current];
+  const keys = new Set(current.map(rootKey));
+  for (const candidate of selected) {
+    const root = normalizeDisplayRoot(candidate);
+    const key = rootKey(root);
+    if (root && !keys.has(key)) {
+      merged.push(root);
+      keys.add(key);
+    }
+  }
+  return merged;
 }

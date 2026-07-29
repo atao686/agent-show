@@ -186,6 +186,7 @@ export const devFixtureClient: SnapshotClient = {
       },
     ],
   }),
+  pickDeepDiscoveryRoots: async () => [],
   startDeepDiscovery: async (roots) => {
     deepDiscoveryCancelled = false;
     emitDeepProgress({

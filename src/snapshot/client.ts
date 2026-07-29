@@ -16,6 +16,7 @@ export interface SnapshotClient {
   getSkillInventory(): Promise<SkillInventoryDto>;
   getMcpInventory(): Promise<McpInventoryDto>;
   getCapabilityMatrix(): Promise<CapabilityMatrixDto>;
+  pickDeepDiscoveryRoots(): Promise<string[]>;
   startDeepDiscovery(roots: string[]): Promise<DeepDiscoveryCompletion>;
   cancelDeepDiscovery(): Promise<boolean>;
   clearCache(): Promise<void>;
@@ -32,6 +33,8 @@ export const tauriSnapshotClient: SnapshotClient = {
   getMcpInventory: () => invoke<McpInventoryDto>("get_mcp_inventory"),
   getCapabilityMatrix: () =>
     invoke<CapabilityMatrixDto>("get_capability_matrix"),
+  pickDeepDiscoveryRoots: () =>
+    invoke<string[]>("pick_deep_discovery_roots"),
   startDeepDiscovery: (roots) =>
     invoke<DeepDiscoveryCompletion>("start_deep_discovery", { roots }),
   cancelDeepDiscovery: () => invoke<boolean>("cancel_deep_discovery"),

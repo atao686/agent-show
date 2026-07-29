@@ -1,5 +1,12 @@
 # 知识来源索引
 
+## 工单10新增来源
+
+- `src-tauri/src/desktop.rs`：Rust-only Windows 原生多目录选择 command。
+- `src/screens/DeepDiscovery.tsx`、`src/App.test.tsx`：选择、取消、去重、忙碌态与错误脱敏。
+- `https://v2.tauri.app/plugin/dialog/`：Tauri Dialog 插件 Rust 初始化和目录选择 API。
+- `https://v2.tauri.app/security/permissions/`：Tauri capability/permission 安全模型。
+
 ## 工单09新增来源
 
 - `docs/agent-definitions.md`：新增 Agent 的声明式字段、证据、fixture 和评审流程。

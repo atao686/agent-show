@@ -50,6 +50,14 @@ requireCondition(
   JSON.stringify(capability.permissions) === JSON.stringify(["core:event:default"]),
   "main window capability must remain event-only",
 );
+requireCondition(
+  /^tauri-plugin-dialog\s*=\s*"2"$/m.test(cargoToml),
+  "Rust dialog plugin must be present and major-version pinned",
+);
+requireCondition(
+  /^default-run\s*=\s*"agent-show"$/m.test(cargoToml),
+  "Cargo default-run must remain the desktop application",
+);
 
 const forbiddenCargo = ["reqwest", "ureq", "hyper", "tauri-plugin-updater"];
 for (const dependency of forbiddenCargo) {
@@ -62,6 +70,10 @@ const npmDependencies = {
   ...(packageJson.dependencies ?? {}),
   ...(packageJson.optionalDependencies ?? {}),
 };
+requireCondition(
+  !("@tauri-apps/plugin-dialog" in npmDependencies),
+  "WebView dialog plugin must remain absent",
+);
 for (const dependency of ["axios", "electron-updater", "node-fetch", "ws"]) {
   requireCondition(!(dependency in npmDependencies), `forbidden npm dependency: ${dependency}`);
 }
@@ -106,6 +118,10 @@ const remoteAssetPatterns = [
   /navigator\.sendBeacon\s*\(/,
 ];
 for (const [file, source] of frontendFiles) {
+  requireCondition(
+    !source.includes("@tauri-apps/plugin-dialog"),
+    `WebView dialog import in ${path.relative(root, file)}`,
+  );
   for (const pattern of remoteAssetPatterns) {
     requireCondition(
       !pattern.test(source),
@@ -119,7 +135,7 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  `release-audit: passed (${frontendFiles.length} frontend files, ${npmPackages.length} npm licenses, ${cargoPackages.length} Cargo licenses, event-only capability, local-only CSP)`,
+  `release-audit: passed (${frontendFiles.length} frontend files, ${npmPackages.length} npm licenses, ${cargoPackages.length} Cargo licenses, Rust-only dialog, event-only capability, local-only CSP)`,
 );
 
 function walk(directory) {

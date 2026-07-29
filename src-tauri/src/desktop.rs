@@ -5,6 +5,7 @@ use std::{
 };
 
 use tauri::{Emitter, Manager, State};
+use tauri_plugin_dialog::{DialogExt, FilePath};
 
 use crate::{
     CapabilityMatrixDto, DeepDiscoveryCompletion, McpInventoryDto, ScanSnapshotDto,
@@ -82,6 +83,30 @@ fn cancel_deep_discovery(state: State<'_, AppState>) -> bool {
 }
 
 #[tauri::command]
+async fn pick_deep_discovery_roots(app: tauri::AppHandle) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        selected_root_strings(app.dialog().file().blocking_pick_folders())
+    })
+    .await
+    .map_err(|_| "无法打开目录选择器".to_owned())?
+    .map_err(|_| "无法读取所选目录".to_owned())
+}
+
+fn selected_root_strings(paths: Option<Vec<FilePath>>) -> Result<Vec<String>, ()> {
+    paths
+        .unwrap_or_default()
+        .into_iter()
+        .map(|path| {
+            path.into_path()
+                .map_err(|_| ())?
+                .into_os_string()
+                .into_string()
+                .map_err(|_| ())
+        })
+        .collect()
+}
+
+#[tauri::command]
 fn clear_cache(state: State<'_, AppState>) -> Result<(), String> {
     clear_snapshot_cache(&state.database_path, &state.deep_scans).map_err(|error| error.to_string())
 }
@@ -142,6 +167,7 @@ fn preview_skill(
 
 pub fn run_desktop() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let app_data_directory = app.path().app_data_dir()?;
             fs::create_dir_all(&app_data_directory)?;
@@ -163,6 +189,7 @@ pub fn run_desktop() {
             run_quick_discovery,
             start_deep_discovery,
             cancel_deep_discovery,
+            pick_deep_discovery_roots,
             clear_cache,
             get_skill_inventory,
             get_mcp_inventory,
@@ -176,4 +203,34 @@ pub fn run_desktop() {
         })
         .run(tauri::generate_context!())
         .expect("Agent Show desktop runtime failed");
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use tauri_plugin_dialog::FilePath;
+
+    use super::selected_root_strings;
+
+    #[test]
+    fn cancelled_directory_selection_returns_no_roots() {
+        assert_eq!(selected_root_strings(None), Ok(Vec::new()));
+    }
+
+    #[test]
+    fn selected_directories_cross_the_command_boundary_as_strings() {
+        let selected = vec![
+            FilePath::Path(PathBuf::from(r"D:\workspace")),
+            FilePath::Path(PathBuf::from(r"E:\portable-tools")),
+        ];
+
+        assert_eq!(
+            selected_root_strings(Some(selected)),
+            Ok(vec![
+                r"D:\workspace".to_owned(),
+                r"E:\portable-tools".to_owned()
+            ])
+        );
+    }
 }

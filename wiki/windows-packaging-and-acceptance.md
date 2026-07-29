@@ -8,7 +8,10 @@ v1 使用 Tauri NSIS 生成 Windows x64 离线安装器。构建命令为
 
 应用不配置 updater、tray、后台服务、遥测或远程 UI 资源。主窗口 capability
 仅为 `core:event:default`，用于深度发现进度事件；CSP 的 connect 仅允许 Tauri IPC。
+Windows 原生目录选择由 Rust 插件和专用 command 承担，不向 WebView 增加 dialog/fs 权限。
 `LICENSE` 和 `NOTICE` 作为 bundle resources。
+Cargo 包含桌面主程序和 Definition 校验 CLI；`default-run = "agent-show"` 固定
+Tauri 打包入口，release audit 会阻止校验 CLI 被误打进安装包。
 
 安装器目前未签名。代码签名、SmartScreen 信誉和 GitHub Release 属于后续发布流程，
 不能因为本机 bundle 成功就视为可公开发布。

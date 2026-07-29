@@ -17,7 +17,7 @@ Claude Code、Codex、Kimi CLI、OpenCode 及其 Skill/MCP 关系。
 
 Tauri 2 + React 桌面壳、声明式 Agent Definition Catalog、真实 Windows
 快速发现、Skill 资产身份/冲突/静态有效性、SQLite 扫描快照和受限
-`SKILL.md` 预览、用户显式根目录驱动的可控深度发现、自身缓存清理以及
+`SKILL.md` 预览、Windows 原生多目录选择或手工路径驱动的可控深度发现、自身缓存清理以及
 Windows NSIS 离线安装包已经贯通。
 Agent Definition 已具有 version 1 JSON Schema、Rust 权威语义校验、贡献者 CLI 和安全
 fixture 合同；新增 Agent 由维护者或社区贡献并随应用发布，产品用户不注册 Definition。
