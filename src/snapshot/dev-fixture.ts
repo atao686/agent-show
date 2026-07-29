@@ -77,4 +77,33 @@ export const devFixtureClient: SnapshotClient = {
     ],
   }),
   runQuickDiscovery: async () => undefined,
+  getSkillInventory: async () => ({
+    assets: [
+      {
+        id: "skill:fixture",
+        name: "grilling",
+        description: "用于审视和压力测试产品想法",
+        fingerprint: "fixture-fingerprint",
+        hasNameConflict: false,
+        occurrences: [
+          {
+            id: 1,
+            sourcePath: "C:\\Users\\Administrator\\.agents\\skills\\grilling",
+            scope: "user",
+            fingerprint: "fixture-fingerprint",
+            validity: "valid",
+            validityDetail: "SKILL.md 元数据可解析",
+            agentIds: ["codex"],
+          },
+        ],
+      },
+    ],
+  }),
+  previewSkill: async (occurrenceId) => ({
+    occurrenceId,
+    name: "grilling",
+    sourcePath: "C:\\Users\\Administrator\\.agents\\skills\\grilling",
+    fingerprint: "fixture-fingerprint",
+    content: "---\nname: grilling\ndescription: 用于审视想法\n---",
+  }),
 };

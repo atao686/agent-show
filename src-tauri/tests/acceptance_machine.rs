@@ -38,10 +38,27 @@ fn current_windows_machine_matches_the_quick_discovery_baseline() {
         .expect("open second snapshot")
         .get_snapshot()
         .expect("query second snapshot");
+    let skill_inventory = SnapshotRepository::open(&database_path)
+        .expect("open skill inventory")
+        .get_skill_inventory()
+        .expect("query sanitized Skill inventory");
     let after = signatures(&target_paths);
+    let skill_occurrence_count: usize = skill_inventory
+        .assets
+        .iter()
+        .map(|asset| asset.occurrences.len())
+        .sum();
+    let skill_conflict_count = skill_inventory
+        .assets
+        .iter()
+        .filter(|asset| asset.has_name_conflict)
+        .count();
 
     println!(
-        "first_wall_ms={first_wall_ms}, second_wall_ms={second_wall_ms}\n{}",
+        "first_wall_ms={first_wall_ms}, second_wall_ms={second_wall_ms}, \
+         skill_assets={}, skill_occurrences={skill_occurrence_count}, \
+         conflicted_assets={skill_conflict_count}\n{}",
+        skill_inventory.assets.len(),
         serde_json::to_string_pretty(&second).expect("serialize sanitized snapshot")
     );
 
@@ -86,6 +103,15 @@ fn discovered_target_paths(
             .query_map([], |row| row.get::<_, String>(0))
             .expect("query cache paths")
             .map(|path| PathBuf::from(path.expect("cache path"))),
+    );
+    let mut skill_statement = connection
+        .prepare("SELECT manifest_path FROM skill_file_cache ORDER BY manifest_path")
+        .expect("prepare Skill cache query");
+    paths.extend(
+        skill_statement
+            .query_map([], |row| row.get::<_, String>(0))
+            .expect("query Skill cache paths")
+            .map(|path| PathBuf::from(path.expect("Skill cache path"))),
     );
     paths.sort_by_key(|path| path.as_os_str().to_string_lossy().to_lowercase());
     paths.dedup_by(|left, right| {

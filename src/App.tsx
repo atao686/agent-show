@@ -4,6 +4,8 @@ import type {
   AgentPresence,
   AgentRuntimeDto,
   ScanSnapshotDto,
+  SkillInventoryDto,
+  SkillPreviewDto,
 } from "./snapshot/types";
 import "./styles.css";
 
@@ -71,6 +73,12 @@ export function App({ client }: { client: SnapshotClient }) {
   const [snapshot, setSnapshot] = useState<ScanSnapshotDto>();
   const [selectedId, setSelectedId] = useState<string>();
   const [error, setError] = useState<string>();
+  const [view, setView] = useState<"agents" | "skills">("agents");
+  const [skills, setSkills] = useState<SkillInventoryDto>();
+  const [skillsError, setSkillsError] = useState<string>();
+  const [preview, setPreview] = useState<SkillPreviewDto>();
+  const [previewError, setPreviewError] = useState<string>();
+  const [previewLoading, setPreviewLoading] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -90,6 +98,12 @@ export function App({ client }: { client: SnapshotClient }) {
         await client.runQuickDiscovery();
         const refreshedSnapshot = await client.getSnapshot();
         if (alive) setSnapshot(refreshedSnapshot);
+        try {
+          const refreshedSkills = await client.getSkillInventory();
+          if (alive) setSkills(refreshedSkills);
+        } catch {
+          // Skill inventory can still be retried explicitly from its navigation item.
+        }
       } catch {
         // A refresh failure must not discard the already displayed cache.
       }
@@ -106,6 +120,32 @@ export function App({ client }: { client: SnapshotClient }) {
     () => snapshot?.agents.find((agent) => agent.id === selectedId),
     [selectedId, snapshot],
   );
+
+  async function openSkills() {
+    setView("skills");
+    setSkillsError(undefined);
+    if (skills) return;
+    try {
+      setSkills(await client.getSkillInventory());
+    } catch {
+      setSkillsError("无法读取 Skill 资产");
+    }
+  }
+
+  async function openPreview(occurrenceId: number) {
+    setPreview(undefined);
+    setPreviewError(undefined);
+    setPreviewLoading(true);
+    try {
+      setPreview(await client.previewSkill(occurrenceId));
+    } catch (reason) {
+      setPreviewError(
+        typeof reason === "string" ? reason : "无法预览这个 Skill，请刷新后重试",
+      );
+    } finally {
+      setPreviewLoading(false);
+    }
+  }
 
   if (error) {
     return (
@@ -134,10 +174,20 @@ export function App({ client }: { client: SnapshotClient }) {
           </span>
         </a>
         <nav aria-label="主导航">
-          <a className="nav-item nav-item--active" href="#agents">
+          <button
+            className={`nav-item ${view === "agents" ? "nav-item--active" : ""}`}
+            type="button"
+            onClick={() => setView("agents")}
+          >
             Agent
-          </a>
-          <span className="nav-item nav-item--disabled">Skills</span>
+          </button>
+          <button
+            className={`nav-item ${view === "skills" ? "nav-item--active" : ""}`}
+            type="button"
+            onClick={() => void openSkills()}
+          >
+            Skills
+          </button>
           <span className="nav-item nav-item--disabled">MCP Servers</span>
           <span className="nav-item nav-item--disabled">能力矩阵</span>
         </nav>
@@ -145,6 +195,8 @@ export function App({ client }: { client: SnapshotClient }) {
       </aside>
 
       <main className="content" id="top">
+        {view === "agents" ? (
+          <>
         <header className="page-header">
           <div>
             <p className="eyebrow">LOCAL INVENTORY</p>
@@ -201,6 +253,64 @@ export function App({ client }: { client: SnapshotClient }) {
             </p>
           )}
         </section>
+          </>
+        ) : (
+          <section className="skills-panel" aria-labelledby="skills-heading">
+            <header className="page-header">
+              <div>
+                <p className="eyebrow">SKILL INVENTORY</p>
+                <h1 id="skills-heading">本机 Skills</h1>
+                <p className="subtitle">只读查看来源、作用域、有效性与正文预览。</p>
+              </div>
+            </header>
+            {skillsError ? (
+              <p role="alert" className="empty-evidence">{skillsError}</p>
+            ) : !skills ? (
+              <p className="empty-evidence">正在读取 Skill 资产…</p>
+            ) : skills.assets.length === 0 ? (
+              <p className="empty-evidence">尚未发现标准位置中的 Skill。</p>
+            ) : (
+              <div className="skill-layout">
+                <div className="skill-list" aria-label="Skill 资产列表">
+                  {skills.assets.map((skill) => (
+                    <article className="skill-card" key={skill.id}>
+                      <div>
+                        <strong>{skill.name}</strong>
+                        {skill.hasNameConflict && <span className="conflict">同名冲突</span>}
+                        <p>{skill.description ?? "没有可展示的描述"}</p>
+                      </div>
+                      {skill.occurrences.map((occurrence) => (
+                        <div className="occurrence" key={occurrence.id}>
+                          <span>{occurrence.scope === "user" ? "用户作用域" : "项目作用域"}</span>
+                          <span>{occurrence.validity}</span>
+                          <code>{occurrence.sourcePath}</code>
+                          <button type="button" onClick={() => void openPreview(occurrence.id)}>
+                            预览 SKILL.md
+                          </button>
+                        </div>
+                      ))}
+                    </article>
+                  ))}
+                </div>
+                <aside className="preview-panel" aria-live="polite">
+                  {previewLoading ? (
+                    <p>正在读取预览…</p>
+                  ) : previewError ? (
+                    <p role="alert">{previewError}</p>
+                  ) : preview ? (
+                    <>
+                      <h2>{preview.name}</h2>
+                      <code>{preview.sourcePath}</code>
+                      <pre>{preview.content}</pre>
+                    </>
+                  ) : (
+                    <p>选择一个发现实例查看只读正文。</p>
+                  )}
+                </aside>
+              </div>
+            )}
+          </section>
+        )}
       </main>
     </div>
   );

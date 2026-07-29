@@ -10,6 +10,7 @@
 | --- | --- | --- | --- |
 | Rust discovery-to-snapshot 边界 | `src-tauri/src/`、`src-tauri/tests/` | 后端发现、持久化、DTO 变更 | authoritative |
 | Windows 验收机 smoke | `src-tauri/tests/acceptance_machine.rs` | 本机基线、3 秒预算、只读元数据对比 | acceptance-only |
+| Skill 资产与预览边界 | `src-tauri/src/skills.rs`、`src-tauri/tests/skill_*.rs` | Skill 发现、身份、冲突、快照与预览变更 | authoritative |
 | Agent Definition Catalog | `src-tauri/definitions/agents.json` | Agent 识别知识与默认路径 | authoritative |
 | React UI | `src/` | 前端展示与命令调用 | authoritative |
 

@@ -3,7 +3,8 @@ use std::{fs, path::PathBuf};
 use tauri::{Manager, State};
 
 use crate::{
-    ScanSnapshotDto, SnapshotRepository, run_fixture_discovery, run_windows_quick_discovery,
+    ScanSnapshotDto, SkillInventoryDto, SkillPreviewDto, SnapshotRepository, run_fixture_discovery,
+    run_windows_quick_discovery,
 };
 
 struct AppState {
@@ -22,6 +23,23 @@ fn run_quick_discovery(state: State<'_, AppState>) -> Result<(), String> {
     run_windows_quick_discovery(&state.database_path).map_err(|error| error.to_string())
 }
 
+#[tauri::command]
+fn get_skill_inventory(state: State<'_, AppState>) -> Result<SkillInventoryDto, String> {
+    SnapshotRepository::open(&state.database_path)
+        .and_then(|repository| repository.get_skill_inventory())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn preview_skill(
+    state: State<'_, AppState>,
+    occurrence_id: i64,
+) -> Result<SkillPreviewDto, String> {
+    SnapshotRepository::open(&state.database_path)
+        .and_then(|repository| repository.preview_skill(occurrence_id))
+        .map_err(|error| error.to_string())
+}
+
 pub fn run_desktop() {
     tauri::Builder::default()
         .setup(|app| {
@@ -37,7 +55,12 @@ pub fn run_desktop() {
             app.manage(AppState { database_path });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_snapshot, run_quick_discovery])
+        .invoke_handler(tauri::generate_handler![
+            get_snapshot,
+            run_quick_discovery,
+            get_skill_inventory,
+            preview_skill
+        ])
         .run(tauri::generate_context!())
         .expect("Agent Show desktop runtime failed");
 }

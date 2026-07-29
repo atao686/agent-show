@@ -34,3 +34,38 @@ export interface ScanSnapshotDto {
   durationMs: number;
   agents: AgentRuntimeDto[];
 }
+
+export type AssetScope = "user" | "project";
+export type StaticValidity = "valid" | "warning" | "invalid" | "unknown";
+
+export interface SkillOccurrenceDto {
+  id: number;
+  sourcePath: string;
+  scope: AssetScope;
+  projectRoot?: string;
+  fingerprint?: string;
+  validity: StaticValidity;
+  validityDetail: string;
+  agentIds: string[];
+}
+
+export interface SkillAssetDto {
+  id: string;
+  name: string;
+  description?: string;
+  fingerprint?: string;
+  hasNameConflict: boolean;
+  occurrences: SkillOccurrenceDto[];
+}
+
+export interface SkillInventoryDto {
+  assets: SkillAssetDto[];
+}
+
+export interface SkillPreviewDto {
+  occurrenceId: number;
+  name: string;
+  sourcePath: string;
+  fingerprint: string;
+  content: string;
+}

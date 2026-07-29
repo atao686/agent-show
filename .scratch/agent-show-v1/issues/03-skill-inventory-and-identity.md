@@ -1,6 +1,6 @@
 # 03 — Skill 资产、身份与预览
 
-Status: ready-for-agent
+Status: done
 
 ## Outcome
 
@@ -24,3 +24,12 @@ Status: ready-for-agent
 
 - 01
 - 02
+
+## Delivery
+
+- Branch: `agent/skill-inventory-preview`
+- Harness evidence:
+  `.harness/changes/large-skill-inventory-and-preview-20260729/`
+- Acceptance machine: 16 logical assets、17 occurrences、0 conflicted assets；
+  first 57 ms、incremental 31 ms。
+- 完整 `SKILL.md` 正文不进入 SQLite；预览仅接受 occurrence ID。

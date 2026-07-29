@@ -4,18 +4,25 @@
 //! Platform evidence sources feed this boundary; they never execute an Agent.
 
 mod desktop;
+pub mod skills;
 pub mod windows;
 
 use std::{
+    collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
     time::Instant,
 };
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, Transaction, params};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use thiserror::Error;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
+use crate::skills::{
+    AssetScope, SkillDiscoveryEnvironment, SkillManifestCacheEntry, SkillOccurrence,
+    SkillPreviewError, StaticValidity, discover_skill_occurrences_incremental, read_skill_preview,
+};
 use crate::windows::{
     PackageRecordCacheEntry, WindowsEnvironment, discover_windows_evidence_incremental,
 };
@@ -32,6 +39,10 @@ pub enum AgentShowError {
     DefinitionCatalog(#[from] serde_json::Error),
     #[error("scan timestamp could not be formatted")]
     Timestamp(#[from] time::error::Format),
+    #[error("Skill occurrence 不存在")]
+    SkillOccurrenceNotFound,
+    #[error(transparent)]
+    SkillPreview(#[from] SkillPreviewError),
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -192,6 +203,46 @@ pub struct ScanSnapshotDto {
     pub agents: Vec<AgentRuntimeDto>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillInventoryDto {
+    pub assets: Vec<SkillAssetDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillAssetDto {
+    pub id: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub fingerprint: Option<String>,
+    pub has_name_conflict: bool,
+    pub occurrences: Vec<SkillOccurrenceDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillOccurrenceDto {
+    pub id: i64,
+    pub source_path: String,
+    pub scope: AssetScope,
+    pub project_root: Option<String>,
+    pub fingerprint: Option<String>,
+    pub validity: StaticValidity,
+    pub validity_detail: String,
+    pub agent_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillPreviewDto {
+    pub occurrence_id: i64,
+    pub name: String,
+    pub source_path: String,
+    pub fingerprint: String,
+    pub content: String,
+}
+
 pub struct SnapshotRepository {
     database_path: PathBuf,
 }
@@ -266,6 +317,81 @@ impl SnapshotRepository {
         })
     }
 
+    pub fn get_skill_inventory(&self) -> Result<SkillInventoryDto, AgentShowError> {
+        let connection = Connection::open(&self.database_path)?;
+        migrate(&connection)?;
+        let mut statement = connection.prepare(
+            "SELECT id, name, description, fingerprint,
+                    EXISTS(SELECT 1 FROM skill_name_conflicts c WHERE c.asset_id = a.id)
+             FROM skill_assets a
+             ORDER BY lower(name), id",
+        )?;
+        let assets = statement
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                    row.get::<_, Option<String>>(3)?,
+                    row.get::<_, bool>(4)?,
+                ))
+            })?
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .map(|(id, name, description, fingerprint, has_name_conflict)| {
+                Ok(SkillAssetDto {
+                    occurrences: query_skill_occurrences(&connection, &id)?,
+                    id,
+                    name,
+                    description,
+                    fingerprint,
+                    has_name_conflict,
+                })
+            })
+            .collect::<Result<Vec<_>, rusqlite::Error>>()?;
+        Ok(SkillInventoryDto { assets })
+    }
+
+    pub fn preview_skill(&self, occurrence_id: i64) -> Result<SkillPreviewDto, AgentShowError> {
+        let connection = Connection::open(&self.database_path)?;
+        migrate(&connection)?;
+        let result = connection.query_row(
+            "SELECT a.name, o.source_path, o.manifest_path, o.fingerprint
+             FROM skill_occurrences o
+             JOIN skill_assets a ON a.id = o.asset_id
+             WHERE o.id = ?1",
+            [occurrence_id],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, Option<String>>(3)?,
+                ))
+            },
+        );
+        let (name, source_path, manifest_path, fingerprint) = match result {
+            Ok(value) => value,
+            Err(rusqlite::Error::QueryReturnedNoRows) => {
+                return Err(AgentShowError::SkillOccurrenceNotFound);
+            }
+            Err(error) => return Err(error.into()),
+        };
+        let content = read_skill_preview(
+            Path::new(&source_path),
+            Path::new(&manifest_path),
+            fingerprint.as_deref(),
+        )?;
+        let fingerprint = fingerprint.ok_or(SkillPreviewError::Stale)?;
+        Ok(SkillPreviewDto {
+            occurrence_id,
+            name,
+            source_path,
+            fingerprint,
+            content,
+        })
+    }
+
     fn package_record_cache(&self) -> Result<Vec<PackageRecordCacheEntry>, AgentShowError> {
         let connection = Connection::open(&self.database_path)?;
         migrate(&connection)?;
@@ -286,6 +412,31 @@ impl SnapshotRepository {
             })?
             .collect::<Result<Vec<_>, _>>()?)
     }
+
+    fn skill_manifest_cache(&self) -> Result<Vec<SkillManifestCacheEntry>, AgentShowError> {
+        let connection = Connection::open(&self.database_path)?;
+        migrate(&connection)?;
+        let mut statement = connection.prepare(
+            "SELECT manifest_path, size_bytes, modified_unix_ms, name, description,
+                    fingerprint, validity, validity_detail
+             FROM skill_file_cache
+             ORDER BY manifest_path",
+        )?;
+        Ok(statement
+            .query_map([], |row| {
+                Ok(SkillManifestCacheEntry {
+                    manifest_path: row.get(0)?,
+                    size_bytes: row.get(1)?,
+                    modified_unix_ms: row.get(2)?,
+                    name: row.get(3)?,
+                    description: row.get(4)?,
+                    fingerprint: row.get(5)?,
+                    validity: parse_static_validity(&row.get::<_, String>(6)?),
+                    validity_detail: row.get(7)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?)
+    }
 }
 
 pub fn run_fixture_discovery(
@@ -293,18 +444,49 @@ pub fn run_fixture_discovery(
     scanned_at: &str,
     evidence: Vec<DiscoveryEvidenceFixture>,
 ) -> Result<(), AgentShowError> {
-    persist_discovery(database_path, scanned_at, 0, evidence, Vec::new())
+    persist_discovery(
+        database_path,
+        scanned_at,
+        0,
+        evidence,
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    )
+}
+
+pub fn run_fixture_discovery_with_skills(
+    database_path: impl AsRef<Path>,
+    scanned_at: &str,
+    evidence: Vec<DiscoveryEvidenceFixture>,
+    skills: Vec<SkillOccurrence>,
+) -> Result<(), AgentShowError> {
+    persist_discovery(
+        database_path,
+        scanned_at,
+        0,
+        evidence,
+        Vec::new(),
+        skills,
+        Vec::new(),
+    )
 }
 
 pub fn run_windows_quick_discovery(database_path: impl AsRef<Path>) -> Result<(), AgentShowError> {
     let started = Instant::now();
     let repository = SnapshotRepository::open(&database_path)?;
     let cached_package_records = repository.package_record_cache()?;
+    let cached_skill_manifests = repository.skill_manifest_cache()?;
     let catalog = AgentDefinitionCatalog::built_in()?;
     let discovery = discover_windows_evidence_incremental(
         &catalog,
         &WindowsEnvironment::current(),
         &cached_package_records,
+    );
+    let skills = discover_skill_occurrences_incremental(
+        &catalog,
+        &SkillDiscoveryEnvironment::current_user_only(),
+        &cached_skill_manifests,
     );
     let scanned_at = OffsetDateTime::now_utc().format(&Rfc3339)?;
     let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
@@ -314,6 +496,8 @@ pub fn run_windows_quick_discovery(database_path: impl AsRef<Path>) -> Result<()
         duration_ms,
         discovery.evidence,
         discovery.package_records,
+        skills.occurrences,
+        skills.manifest_cache,
     )
 }
 
@@ -323,16 +507,23 @@ fn persist_discovery(
     duration_ms: u64,
     evidence: Vec<DiscoveryEvidence>,
     package_records: Vec<PackageRecordCacheEntry>,
+    skills: Vec<SkillOccurrence>,
+    skill_manifest_cache: Vec<SkillManifestCacheEntry>,
 ) -> Result<(), AgentShowError> {
     let mut connection = Connection::open(database_path)?;
     migrate(&connection)?;
     let transaction = connection.transaction()?;
     let catalog = AgentDefinitionCatalog::built_in()?;
 
+    transaction.execute("DELETE FROM skill_visibility", [])?;
+    transaction.execute("DELETE FROM skill_name_conflicts", [])?;
+    transaction.execute("DELETE FROM skill_occurrences", [])?;
+    transaction.execute("DELETE FROM skill_assets", [])?;
     transaction.execute("DELETE FROM runtime_installations", [])?;
     transaction.execute("DELETE FROM discovery_evidence", [])?;
     transaction.execute("DELETE FROM agent_runtimes", [])?;
     transaction.execute("DELETE FROM discovery_file_cache", [])?;
+    transaction.execute("DELETE FROM skill_file_cache", [])?;
 
     for (ordinal, definition) in catalog.agents().iter().enumerate() {
         let agent_id = definition.id.as_str();
@@ -387,6 +578,8 @@ fn persist_discovery(
         }
     }
 
+    persist_skills(&transaction, &skills)?;
+
     transaction.execute(
         "INSERT INTO scan_metadata (id, scanned_at, source, duration_ms)
          VALUES (1, ?1, 'quick-discovery', ?2)
@@ -407,6 +600,24 @@ fn persist_discovery(
                 record.modified_unix_ms,
                 record.package_name,
                 record.version,
+            ],
+        )?;
+    }
+    for record in skill_manifest_cache {
+        transaction.execute(
+            "INSERT INTO skill_file_cache
+                (manifest_path, size_bytes, modified_unix_ms, name, description,
+                 fingerprint, validity, validity_detail)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                record.manifest_path,
+                record.size_bytes,
+                record.modified_unix_ms,
+                record.name,
+                record.description.as_deref(),
+                record.fingerprint.as_deref(),
+                record.validity.as_str(),
+                record.validity_detail,
             ],
         )?;
     }
@@ -454,6 +665,48 @@ fn migrate(connection: &Connection) -> Result<(), rusqlite::Error> {
            modified_unix_ms INTEGER NOT NULL,
            package_name TEXT NOT NULL,
            version TEXT NOT NULL
+         );
+         CREATE TABLE IF NOT EXISTS skill_assets (
+           id TEXT PRIMARY KEY,
+           name TEXT NOT NULL,
+           description TEXT,
+           fingerprint TEXT
+         );
+         CREATE TABLE IF NOT EXISTS skill_occurrences (
+           id INTEGER PRIMARY KEY,
+           asset_id TEXT NOT NULL REFERENCES skill_assets(id) ON DELETE CASCADE,
+           source_path TEXT NOT NULL,
+           manifest_path TEXT NOT NULL,
+           scope TEXT NOT NULL,
+           project_root TEXT,
+           fingerprint TEXT,
+           validity TEXT NOT NULL,
+           validity_detail TEXT NOT NULL,
+           size_bytes INTEGER NOT NULL,
+           modified_unix_ms INTEGER NOT NULL,
+           UNIQUE(scope, manifest_path, project_root)
+         );
+         CREATE TABLE IF NOT EXISTS skill_visibility (
+           occurrence_id INTEGER NOT NULL REFERENCES skill_occurrences(id) ON DELETE CASCADE,
+           asset_id TEXT NOT NULL REFERENCES skill_assets(id) ON DELETE CASCADE,
+           agent_id TEXT NOT NULL REFERENCES agent_runtimes(id) ON DELETE CASCADE,
+           scope TEXT NOT NULL,
+           PRIMARY KEY (occurrence_id, agent_id)
+         );
+         CREATE TABLE IF NOT EXISTS skill_name_conflicts (
+           normalized_name TEXT NOT NULL,
+           asset_id TEXT NOT NULL REFERENCES skill_assets(id) ON DELETE CASCADE,
+           PRIMARY KEY (normalized_name, asset_id)
+         );
+         CREATE TABLE IF NOT EXISTS skill_file_cache (
+           manifest_path TEXT PRIMARY KEY,
+           size_bytes INTEGER NOT NULL,
+           modified_unix_ms INTEGER NOT NULL,
+           name TEXT NOT NULL,
+           description TEXT,
+           fingerprint TEXT,
+           validity TEXT NOT NULL,
+           validity_detail TEXT NOT NULL
          );",
     )?;
     ensure_column(
@@ -464,6 +717,190 @@ fn migrate(connection: &Connection) -> Result<(), rusqlite::Error> {
     )?;
     ensure_column(connection, "runtime_installations", "version", "TEXT")?;
     Ok(())
+}
+
+struct PhysicalOccurrence<'a> {
+    occurrence: &'a SkillOccurrence,
+    agent_ids: BTreeSet<&'a str>,
+}
+
+fn persist_skills(
+    transaction: &Transaction<'_>,
+    skills: &[SkillOccurrence],
+) -> Result<(), rusqlite::Error> {
+    let mut physical = BTreeMap::<String, PhysicalOccurrence<'_>>::new();
+    for occurrence in skills {
+        let key = format!(
+            "{}|{}|{}",
+            occurrence.scope.as_str(),
+            occurrence.project_root.as_deref().unwrap_or_default(),
+            occurrence.manifest_path.to_lowercase()
+        );
+        physical
+            .entry(key)
+            .and_modify(|item| {
+                item.agent_ids.insert(&occurrence.agent_id);
+            })
+            .or_insert_with(|| PhysicalOccurrence {
+                occurrence,
+                agent_ids: BTreeSet::from([occurrence.agent_id.as_str()]),
+            });
+    }
+
+    let mut asset_by_physical = BTreeMap::<String, String>::new();
+    let mut assets = BTreeMap::<String, &SkillOccurrence>::new();
+    for (physical_key, item) in &physical {
+        let identity = item.occurrence.fingerprint.as_ref().map_or_else(
+            || format!("occurrence:{physical_key}"),
+            |value| format!("sha256:{value}"),
+        );
+        let asset_id = stable_id("skill", &identity);
+        asset_by_physical.insert(physical_key.clone(), asset_id.clone());
+        assets.entry(asset_id).or_insert(item.occurrence);
+    }
+
+    for (asset_id, occurrence) in &assets {
+        transaction.execute(
+            "INSERT INTO skill_assets (id, name, description, fingerprint)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![
+                asset_id,
+                occurrence.name,
+                occurrence.description.as_deref(),
+                occurrence.fingerprint.as_deref()
+            ],
+        )?;
+    }
+
+    let mut names = BTreeMap::<String, Vec<String>>::new();
+    for (asset_id, occurrence) in &assets {
+        names
+            .entry(occurrence.name.trim().to_lowercase())
+            .or_default()
+            .push(asset_id.clone());
+    }
+    for (normalized_name, asset_ids) in names {
+        if asset_ids.len() < 2 {
+            continue;
+        }
+        for asset_id in asset_ids {
+            transaction.execute(
+                "INSERT INTO skill_name_conflicts (normalized_name, asset_id)
+                 VALUES (?1, ?2)",
+                params![normalized_name, asset_id],
+            )?;
+        }
+    }
+
+    for (physical_key, item) in physical {
+        let asset_id = &asset_by_physical[&physical_key];
+        let occurrence = item.occurrence;
+        transaction.execute(
+            "INSERT INTO skill_occurrences
+                (asset_id, source_path, manifest_path, scope, project_root, fingerprint,
+                 validity, validity_detail, size_bytes, modified_unix_ms)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![
+                asset_id,
+                occurrence.source_path,
+                occurrence.manifest_path,
+                occurrence.scope.as_str(),
+                occurrence.project_root.as_deref(),
+                occurrence.fingerprint.as_deref(),
+                occurrence.validity.as_str(),
+                occurrence.validity_detail,
+                occurrence.size_bytes,
+                occurrence.modified_unix_ms
+            ],
+        )?;
+        let occurrence_id = transaction.last_insert_rowid();
+        for agent_id in item.agent_ids {
+            transaction.execute(
+                "INSERT INTO skill_visibility (occurrence_id, asset_id, agent_id, scope)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![occurrence_id, asset_id, agent_id, occurrence.scope.as_str()],
+            )?;
+        }
+    }
+
+    transaction.execute(
+        "UPDATE agent_runtimes
+         SET skill_count = (
+           SELECT COUNT(DISTINCT asset_id)
+           FROM skill_visibility
+           WHERE skill_visibility.agent_id = agent_runtimes.id
+         ),
+         warning_count = (
+           SELECT COUNT(DISTINCT skill_occurrences.id)
+           FROM skill_occurrences
+           JOIN skill_visibility ON skill_visibility.occurrence_id = skill_occurrences.id
+           WHERE skill_visibility.agent_id = agent_runtimes.id
+             AND skill_occurrences.validity != 'valid'
+         )",
+        [],
+    )?;
+    Ok(())
+}
+
+fn stable_id(prefix: &str, identity: &str) -> String {
+    format!("{prefix}:{:x}", Sha256::digest(identity.as_bytes()))
+}
+
+fn query_skill_occurrences(
+    connection: &Connection,
+    asset_id: &str,
+) -> Result<Vec<SkillOccurrenceDto>, rusqlite::Error> {
+    let mut statement = connection.prepare(
+        "SELECT id, source_path, scope, project_root, fingerprint, validity, validity_detail
+         FROM skill_occurrences
+         WHERE asset_id = ?1
+         ORDER BY lower(source_path), id",
+    )?;
+    statement
+        .query_map([asset_id], |row| {
+            let occurrence_id = row.get::<_, i64>(0)?;
+            Ok(SkillOccurrenceDto {
+                id: occurrence_id,
+                source_path: row.get(1)?,
+                scope: parse_asset_scope(&row.get::<_, String>(2)?),
+                project_root: row.get(3)?,
+                fingerprint: row.get(4)?,
+                validity: parse_static_validity(&row.get::<_, String>(5)?),
+                validity_detail: row.get(6)?,
+                agent_ids: query_skill_agent_ids(connection, occurrence_id)?,
+            })
+        })?
+        .collect()
+}
+
+fn query_skill_agent_ids(
+    connection: &Connection,
+    occurrence_id: i64,
+) -> Result<Vec<String>, rusqlite::Error> {
+    let mut statement = connection.prepare(
+        "SELECT agent_id FROM skill_visibility
+         WHERE occurrence_id = ?1
+         ORDER BY agent_id",
+    )?;
+    statement
+        .query_map([occurrence_id], |row| row.get(0))?
+        .collect()
+}
+
+fn parse_asset_scope(value: &str) -> AssetScope {
+    match value {
+        "project" => AssetScope::Project,
+        _ => AssetScope::User,
+    }
+}
+
+fn parse_static_validity(value: &str) -> StaticValidity {
+    match value {
+        "valid" => StaticValidity::Valid,
+        "warning" => StaticValidity::Warning,
+        "invalid" => StaticValidity::Invalid,
+        _ => StaticValidity::Unknown,
+    }
 }
 
 fn ensure_column(

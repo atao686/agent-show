@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { App } from "./App";
 import type { SnapshotClient } from "./snapshot/client";
@@ -80,6 +80,14 @@ const currentMachineBaseline: SnapshotClient = {
     ],
   }),
   runQuickDiscovery: async () => undefined,
+  getSkillInventory: async () => ({ assets: [] }),
+  previewSkill: async (occurrenceId) => ({
+    occurrenceId,
+    name: "fixture",
+    sourcePath: "C:\\fixture",
+    fingerprint: "fixture",
+    content: "fixture",
+  }),
 };
 
 test("用户打开应用时可从缓存快照识别四个 Agent 的存在状态", async () => {
@@ -99,6 +107,49 @@ test("用户打开应用时可从缓存快照识别四个 Agent 的存在状态"
     "未发现",
   );
   expect(screen.getByText("缓存快照 · 2026-07-29 10:30")).toBeVisible();
+});
+
+test("用户可从最小 Skill 入口按 occurrence 预览正文", async () => {
+  const previewSkill = vi.fn(async (occurrenceId: number) => ({
+    occurrenceId,
+    name: "reviewer",
+    sourcePath: "C:\\skills\\reviewer",
+    fingerprint: "abc",
+    content: "# SAFE_PREVIEW_BODY",
+  }));
+  const getSkillInventory = vi.fn(async () => ({
+    assets: [
+      {
+        id: "skill:one",
+        name: "reviewer",
+        description: "Review changes",
+        fingerprint: "abc",
+        hasNameConflict: false,
+        occurrences: [
+          {
+            id: 42,
+            sourcePath: "C:\\skills\\reviewer",
+            scope: "user" as const,
+            fingerprint: "abc",
+            validity: "valid" as const,
+            validityDetail: "valid",
+            agentIds: ["codex"],
+          },
+        ],
+      },
+    ],
+  }));
+  render(
+    <App
+      client={{ ...currentMachineBaseline, getSkillInventory, previewSkill }}
+    />,
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "Skills" }));
+  expect(await screen.findByRole("heading", { name: "本机 Skills" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "预览 SKILL.md" }));
+  expect(await screen.findByText("# SAFE_PREVIEW_BODY")).toBeVisible();
+  expect(previewSkill).toHaveBeenCalledWith(42);
 });
 
 test("缓存首屏完成后自动运行快速发现", async () => {

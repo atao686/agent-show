@@ -13,7 +13,8 @@ Claude Code、Codex、Kimi CLI、OpenCode 及其 Skill/MCP 关系。
 ## 当前可用切片
 
 Tauri 2 + React 桌面壳、声明式 Agent Definition Catalog、真实 Windows
-快速发现、SQLite 扫描快照和 discovery-to-snapshot 主测试边界已经贯通。
+快速发现、Skill 资产身份/冲突/静态有效性、SQLite 扫描快照和受限
+`SKILL.md` 预览已经贯通。
 
 ## 技术栈
 
@@ -26,6 +27,7 @@ Tauri 2 + React 桌面壳、声明式 Agent Definition Catalog、真实 Windows
 - `src-tauri/src/lib.rs`：领域结论、SQLite 和前端 DTO
 - `src-tauri/src/desktop.rs`：Tauri 命令与应用生命周期
 - `src-tauri/src/windows.rs`：只读 Windows 快速发现适配器
+- `src-tauri/src/skills.rs`：受限 Skill 发现、指纹、增量缓存和预览边界
 - `src-tauri/definitions/agents.json`：内置 Agent 定义
 - `src/`：Agent 指挥台前端
 
@@ -42,6 +44,8 @@ Rust 后端只读本机证据并保存脱敏 SQLite 扫描快照。前端不直�
 ## 知识来源
 
 详见 `wiki/sources-index.md`。
+
+Skill 资产的数据和安全边界见 `wiki/skill-inventory-and-preview.md`。
 
 ## 领域说明
 
