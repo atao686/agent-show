@@ -6,7 +6,8 @@ MCP Server；它不会修改配置、运行 Agent 或连接 MCP。
 
 ## 当前开发状态
 
-- 产品 Spec、领域词汇、ADR 和 8 张实施工单已经完成首轮实现。
+- 产品 Spec、领域词汇、ADR 和 9 张实施工单已经完成；Agent Definition 贡献工作流
+  已纳入仓库门禁。
 - production React/TypeScript 首页已经建立，prototype 仍独立保留。
 - Tauri 2 Windows 桌面壳、只读 command 边界和本地 SQLite 快照已经贯通。
 - 声明式 Agent Definition Catalog 已包含 Claude Code、Codex、Kimi CLI、
@@ -37,6 +38,7 @@ npm.cmd test
 npm.cmd run check
 npm.cmd run build
 npm.cmd run tauri info
+npm.cmd run definitions:check
 npm.cmd run audit:release
 ```
 
@@ -90,4 +92,5 @@ working-set 简单求和代替唯一物理内存。
 - [原型结论](docs/prototype-verdict.md)
 - [实施 Spec](.scratch/agent-show-v1/spec.md)
 - [本地工单](.scratch/agent-show-v1/issues/)
+- [Agent Definition 贡献指南](docs/agent-definitions.md)
 - [参考实现策略](docs/reference-implementation-policy.md)

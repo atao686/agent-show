@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "agents": [
+    {
+      "id": "duplicate-agent",
+      "name": "First Agent",
+      "commandCandidates": ["first.exe"],
+      "configEvidence": [],
+      "skillLocations": [],
+      "mcpConfigLocations": []
+    },
+    {
+      "id": "duplicate-agent",
+      "name": "Second Agent",
+      "commandCandidates": ["second.exe"],
+      "configEvidence": [],
+      "skillLocations": [],
+      "mcpConfigLocations": []
+    }
+  ]
+}

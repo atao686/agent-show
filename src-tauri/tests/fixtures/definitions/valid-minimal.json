@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "agents": [
+    {
+      "id": "example-agent",
+      "name": "Example Agent",
+      "commandCandidates": ["example.exe"],
+      "configEvidence": ["%USERPROFILE%\\.example"],
+      "packageNames": ["example-agent"],
+      "skillLocations": [
+        {
+          "scope": "project",
+          "path": ".example\\skills"
+        }
+      ],
+      "mcpConfigLocations": [],
+      "compatibility": {}
+    }
+  ]
+}

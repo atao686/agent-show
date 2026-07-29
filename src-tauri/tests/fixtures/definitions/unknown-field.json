@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "agents": [
+    {
+      "id": "unsafe-agent",
+      "name": "Unsafe Agent",
+      "commandCandidates": ["unsafe.exe"],
+      "configEvidence": [],
+      "skillLocations": [],
+      "mcpConfigLocations": [],
+      "executableScript": "do-not-run"
+    }
+  ]
+}

@@ -17,6 +17,7 @@ the check must be rerun successfully with the documented environment.
 - Typecheck: `npm.cmd run check`
 - Frontend unit tests: `npm.cmd test`
 - Rust unit/integration tests: `cargo test --manifest-path src-tauri/Cargo.toml`
+- Agent Definition contract: `npm.cmd run definitions:check`
 - Local run: `npm.cmd run tauri dev`
 - Release security/license audit: `npm.cmd run audit:release`
 - Windows NSIS bundle: `npm.cmd run bundle:windows`

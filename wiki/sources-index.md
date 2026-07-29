@@ -1,5 +1,13 @@
 # 知识来源索引
 
+## 工单09新增来源
+
+- `docs/agent-definitions.md`：新增 Agent 的声明式字段、证据、fixture 和评审流程。
+- `src-tauri/definitions/agent-definition.schema.json`：Definition version 1 机器可读结构合同。
+- `src-tauri/src/bin/validate-definitions.rs`：贡献者只读验证入口。
+- `src-tauri/tests/definition_catalog.rs`、`src-tauri/tests/definition_contributor.rs`：
+  结构、语义、CLI、脱敏和只读合同测试。
+
 ## 工单08新增来源
 
 - `wiki/windows-packaging-and-acceptance.md`：缓存清理、离线发行、NSIS 与验收口径。
@@ -32,7 +40,7 @@
 | Windows 验收机 smoke | `src-tauri/tests/acceptance_machine.rs` | 本机基线、3 秒预算、只读元数据对比 | acceptance-only |
 | Skill 资产与预览边界 | `src-tauri/src/skills.rs`、`src-tauri/tests/skill_*.rs` | Skill 发现、身份、冲突、快照与预览变更 | authoritative |
 | MCP 资产与脱敏边界 | `src-tauri/src/mcp.rs`、`src-tauri/tests/mcp_*.rs` | MCP 配置解析、发现、脱敏、身份与快照变更 | authoritative |
-| Agent Definition Catalog | `src-tauri/definitions/agents.json` | Agent 识别知识与默认路径 | authoritative |
+| Agent Definition Catalog | `src-tauri/definitions/agents.json`、`src-tauri/definitions/agent-definition.schema.json`、`src-tauri/src/bin/validate-definitions.rs` | Agent 识别知识、结构合同与贡献验证 | authoritative |
 | React UI | `src/` | 前端展示与命令调用 | authoritative |
 | 可控深度发现 | `src-tauri/src/deep.rs`、`src-tauri/tests/deep_*.rs` | 深度遍历、取消、并发和原子快照变更 | authoritative |
 | Windows 发行验收 | `scripts/release-audit.mjs`、`scripts/windows-package-probe.ps1`、`src-tauri/tauri.conf.json` | 权限、CSP、许可证、NSIS 和资源/进程验收 | authoritative |

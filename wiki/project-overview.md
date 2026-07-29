@@ -19,6 +19,8 @@ Tauri 2 + React 桌面壳、声明式 Agent Definition Catalog、真实 Windows
 快速发现、Skill 资产身份/冲突/静态有效性、SQLite 扫描快照和受限
 `SKILL.md` 预览、用户显式根目录驱动的可控深度发现、自身缓存清理以及
 Windows NSIS 离线安装包已经贯通。
+Agent Definition 已具有 version 1 JSON Schema、Rust 权威语义校验、贡献者 CLI 和安全
+fixture 合同；新增 Agent 由维护者或社区贡献并随应用发布，产品用户不注册 Definition。
 
 ## 技术栈
 
@@ -34,6 +36,7 @@ Windows NSIS 离线安装包已经贯通。
 - `src-tauri/src/deep.rs`：有界、可取消、不跟随链接的深度遍历
 - `src-tauri/src/skills.rs`：受限 Skill 发现、指纹、增量缓存和预览边界
 - `src-tauri/definitions/agents.json`：内置 Agent 定义
+- `src-tauri/definitions/agent-definition.schema.json`：Definition version 1 结构合同
 - `src/`：Agent 指挥台前端
 
 ## 数据与集成
@@ -62,6 +65,9 @@ MCP 资产、配置方言与强制脱敏边界见 `wiki/mcp-inventory-and-redact
 
 缓存清理、离线发行边界、NSIS 和当前机器验收口径见
 `wiki/windows-packaging-and-acceptance.md`。
+
+新增 Agent 的字段、安全路径、fixture 与评审流程见
+`docs/agent-definitions.md`。
 
 ## 领域说明
 

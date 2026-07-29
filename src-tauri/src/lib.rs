@@ -48,7 +48,7 @@ pub enum AgentShowError {
     #[error("snapshot database error")]
     Database(#[from] rusqlite::Error),
     #[error("built-in Agent Definition Catalog is invalid")]
-    DefinitionCatalog(#[from] serde_json::Error),
+    DefinitionCatalog(#[from] DefinitionCatalogError),
     #[error("scan timestamp could not be formatted")]
     Timestamp(#[from] time::error::Format),
     #[error("Skill occurrence 不存在")]
@@ -61,22 +61,205 @@ pub enum AgentShowError {
     DeepScanLifecycle(#[from] DeepScanLifecycleError),
 }
 
+#[derive(Debug, Error)]
+pub enum DefinitionCatalogError {
+    #[error("catalog JSON does not match the versioned structure")]
+    InvalidJson(#[source] serde_json::Error),
+    #[error("catalog schemaVersion must be 1")]
+    UnsupportedSchemaVersion,
+    #[error("catalog agents must contain at least one definition")]
+    EmptyCatalog,
+    #[error("agent definition {index} has an invalid id")]
+    InvalidAgentId { index: usize },
+    #[error("agent definition {index} duplicates an earlier id")]
+    DuplicateAgentId { index: usize },
+    #[error("agent definition {index} has an invalid name")]
+    InvalidAgentName { index: usize },
+    #[error("agent definition {index} must declare at least one command candidate")]
+    MissingCommandCandidate { index: usize },
+    #[error("agent definition {index} has an invalid command candidate at index {candidate}")]
+    InvalidCommandCandidate { index: usize, candidate: usize },
+    #[error("agent definition {index} has an invalid configEvidence path at index {path}")]
+    InvalidConfigEvidencePath { index: usize, path: usize },
+    #[error("agent definition {index} has an invalid {field} asset path at index {path}")]
+    InvalidAssetPath {
+        index: usize,
+        field: &'static str,
+        path: usize,
+    },
+    #[error("agent definition {index} has an invalid package name at index {package}")]
+    InvalidPackageName { index: usize, package: usize },
+    #[error("agent definition {index} must cite an HTTPS compatibility source")]
+    MissingCompatibilitySource { index: usize },
+    #[error("agent definition {index} has an invalid compatibility source at index {source_index}")]
+    InvalidCompatibilitySource { index: usize, source_index: usize },
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentDefinitionCatalog {
-    #[allow(dead_code)]
     schema_version: u32,
     agents: Vec<AgentDefinition>,
 }
 
 impl AgentDefinitionCatalog {
     pub fn built_in() -> Result<Self, AgentShowError> {
-        Ok(serde_json::from_str(BUILT_IN_AGENT_DEFINITIONS)?)
+        Ok(Self::from_json(BUILT_IN_AGENT_DEFINITIONS)?)
+    }
+
+    pub fn from_json(source: &str) -> Result<Self, DefinitionCatalogError> {
+        let catalog: Self =
+            serde_json::from_str(source).map_err(DefinitionCatalogError::InvalidJson)?;
+        catalog.validate()?;
+        Ok(catalog)
+    }
+
+    pub fn schema_version(&self) -> u32 {
+        self.schema_version
     }
 
     pub fn agents(&self) -> &[AgentDefinition] {
         &self.agents
     }
+
+    fn validate(&self) -> Result<(), DefinitionCatalogError> {
+        if self.schema_version != 1 {
+            return Err(DefinitionCatalogError::UnsupportedSchemaVersion);
+        }
+        if self.agents.is_empty() {
+            return Err(DefinitionCatalogError::EmptyCatalog);
+        }
+
+        let mut ids = BTreeSet::new();
+        for (index, agent) in self.agents.iter().enumerate() {
+            if !is_valid_agent_id(&agent.id) {
+                return Err(DefinitionCatalogError::InvalidAgentId { index });
+            }
+            if !ids.insert(agent.id.as_str()) {
+                return Err(DefinitionCatalogError::DuplicateAgentId { index });
+            }
+            if agent.name.trim().is_empty() || agent.name.chars().any(char::is_control) {
+                return Err(DefinitionCatalogError::InvalidAgentName { index });
+            }
+            if agent.command_candidates.is_empty() {
+                return Err(DefinitionCatalogError::MissingCommandCandidate { index });
+            }
+            for (candidate, command) in agent.command_candidates.iter().enumerate() {
+                if !is_valid_command_candidate(command) {
+                    return Err(DefinitionCatalogError::InvalidCommandCandidate {
+                        index,
+                        candidate,
+                    });
+                }
+            }
+            for (path, configured_path) in agent.config_evidence.iter().enumerate() {
+                if !is_valid_user_definition_path(configured_path) {
+                    return Err(DefinitionCatalogError::InvalidConfigEvidencePath { index, path });
+                }
+            }
+            validate_asset_paths(index, "skillLocations", &agent.skill_locations)?;
+            validate_asset_paths(index, "mcpConfigLocations", &agent.mcp_config_locations)?;
+
+            for (package, package_name) in agent.package_names.iter().enumerate() {
+                if package_name.trim().is_empty()
+                    || package_name.chars().any(char::is_control)
+                    || package_name.chars().any(char::is_whitespace)
+                {
+                    return Err(DefinitionCatalogError::InvalidPackageName { index, package });
+                }
+            }
+
+            let compatibility_is_declared = agent.compatibility.skill_md.is_some()
+                || agent.compatibility.mcp_transports.stdio.is_some()
+                || agent.compatibility.mcp_transports.streamable_http.is_some()
+                || agent.compatibility.mcp_transports.sse.is_some();
+            if compatibility_is_declared && agent.compatibility.sources.is_empty() {
+                return Err(DefinitionCatalogError::MissingCompatibilitySource { index });
+            }
+            for (source_index, reference) in agent.compatibility.sources.iter().enumerate() {
+                if !is_safe_compatibility_source(reference) {
+                    return Err(DefinitionCatalogError::InvalidCompatibilitySource {
+                        index,
+                        source_index,
+                    });
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+fn is_valid_agent_id(id: &str) -> bool {
+    let bytes = id.as_bytes();
+    !bytes.is_empty()
+        && bytes[0].is_ascii_lowercase()
+        && bytes[bytes.len() - 1].is_ascii_alphanumeric()
+        && bytes
+            .iter()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || *byte == b'-')
+        && !id.contains("--")
+}
+
+fn is_valid_command_candidate(candidate: &str) -> bool {
+    !candidate.is_empty()
+        && candidate != "."
+        && candidate != ".."
+        && candidate
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
+}
+
+fn validate_asset_paths(
+    index: usize,
+    field: &'static str,
+    locations: &[AssetLocationDefinition],
+) -> Result<(), DefinitionCatalogError> {
+    for (path, location) in locations.iter().enumerate() {
+        let valid = match location.scope {
+            AssetScopeDefinition::User => is_valid_user_definition_path(&location.path),
+            AssetScopeDefinition::Project => is_valid_project_definition_path(&location.path),
+        };
+        if !valid {
+            return Err(DefinitionCatalogError::InvalidAssetPath { index, field, path });
+        }
+    }
+    Ok(())
+}
+
+fn has_safe_path_segments(path: &str) -> bool {
+    !path.is_empty()
+        && !path.chars().any(char::is_control)
+        && !path.contains(['*', '?'])
+        && path
+            .split(['/', '\\'])
+            .all(|segment| !matches!(segment, "" | "." | ".."))
+}
+
+fn is_valid_user_definition_path(path: &str) -> bool {
+    const ROOTS: [&str; 3] = ["%USERPROFILE%", "%APPDATA%", "%LOCALAPPDATA%"];
+    ROOTS.iter().any(|root| {
+        path.strip_prefix(root)
+            .and_then(|suffix| suffix.strip_prefix(['/', '\\']))
+            .is_some_and(has_safe_path_segments)
+    })
+}
+
+fn is_valid_project_definition_path(path: &str) -> bool {
+    !path.starts_with(['/', '\\'])
+        && !path.contains('%')
+        && !path.contains(':')
+        && has_safe_path_segments(path)
+}
+
+fn is_safe_compatibility_source(source: &str) -> bool {
+    url::Url::parse(source).is_ok_and(|url| {
+        url.scheme() == "https"
+            && url.host_str().is_some()
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.query().is_none()
+            && url.fragment().is_none()
+    })
 }
 
 #[derive(Debug, Clone, Deserialize)]

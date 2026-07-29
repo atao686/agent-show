@@ -9,6 +9,7 @@
     "check": "tsc -b --pretty false",
     "test": "vitest run",
     "test:watch": "vitest",
+    "definitions:check": "cargo run --quiet --manifest-path src-tauri/Cargo.toml --bin validate-definitions -- src-tauri/definitions/agents.json",
     "audit:release": "node scripts/release-audit.mjs",
     "bundle:windows": "tauri build --bundles nsis",
     "tauri": "tauri",
