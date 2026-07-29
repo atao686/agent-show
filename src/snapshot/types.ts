@@ -30,10 +30,28 @@ export interface AgentRuntimeDto {
 
 export interface ScanSnapshotDto {
   scannedAt: string;
-  source: "cached" | "quick-discovery";
+  source: "cached" | "quick-discovery" | "deep-discovery";
   durationMs: number;
   agents: AgentRuntimeDto[];
 }
+
+export type DeepDiscoveryPhase =
+  | "scanning"
+  | "consolidating"
+  | "completed"
+  | "cancelled"
+  | "failed";
+
+export interface DeepDiscoveryProgressDto {
+  roots: string[];
+  processedCount: number;
+  candidateCount: number;
+  phase: DeepDiscoveryPhase;
+  finished: boolean;
+  cancelled: boolean;
+}
+
+export type DeepDiscoveryCompletion = "completed" | "cancelled";
 
 export type AssetScope = "user" | "project";
 export type StaticValidity = "valid" | "warning" | "invalid" | "unknown";

@@ -3,6 +3,7 @@
 //! The core owns discovery conclusions and persisted, frontend-safe snapshots.
 //! Platform evidence sources feed this boundary; they never execute an Agent.
 
+pub mod deep;
 mod desktop;
 pub mod mcp;
 pub mod skills;
@@ -10,6 +11,8 @@ pub mod windows;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
+    env,
+    ffi::OsString,
     path::{Path, PathBuf},
     time::Instant,
 };
@@ -20,6 +23,10 @@ use sha2::{Digest, Sha256};
 use thiserror::Error;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
+use crate::deep::{
+    CancellationToken, DeepDiscoveryError, DeepDiscoveryPhase, DeepDiscoveryProgress,
+    traverse_deep_roots,
+};
 use crate::mcp::{
     McpConfigCacheEntry, McpDiscoveryEnvironment, McpDiscoveryResult, McpOccurrence,
     McpSourceFinding, McpTransport, discover_mcp_occurrences_incremental,
@@ -48,6 +55,8 @@ pub enum AgentShowError {
     SkillOccurrenceNotFound,
     #[error(transparent)]
     SkillPreview(#[from] SkillPreviewError),
+    #[error(transparent)]
+    DeepDiscovery(#[from] DeepDiscoveryError),
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -806,6 +815,7 @@ pub fn run_fixture_discovery(
         database_path,
         scanned_at,
         0,
+        "quick-discovery",
         DiscoveryPayload {
             evidence,
             ..DiscoveryPayload::default()
@@ -823,6 +833,7 @@ pub fn run_fixture_discovery_with_skills(
         database_path,
         scanned_at,
         0,
+        "quick-discovery",
         DiscoveryPayload {
             evidence,
             skills,
@@ -842,6 +853,7 @@ pub fn run_fixture_discovery_with_assets(
         database_path,
         scanned_at,
         0,
+        "quick-discovery",
         DiscoveryPayload {
             evidence,
             skills,
@@ -879,6 +891,7 @@ pub fn run_windows_quick_discovery(database_path: impl AsRef<Path>) -> Result<()
         database_path,
         &scanned_at,
         duration_ms,
+        "quick-discovery",
         DiscoveryPayload {
             evidence: discovery.evidence,
             package_records: discovery.package_records,
@@ -887,6 +900,196 @@ pub fn run_windows_quick_discovery(database_path: impl AsRef<Path>) -> Result<()
             mcp,
         },
     )
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DeepDiscoveryCompletion {
+    Completed,
+    Cancelled,
+}
+
+pub fn run_windows_deep_discovery(
+    database_path: impl AsRef<Path>,
+    roots: Vec<PathBuf>,
+    cancellation: &CancellationToken,
+    on_progress: impl FnMut(DeepDiscoveryProgress),
+) -> Result<DeepDiscoveryCompletion, AgentShowError> {
+    run_deep_discovery_with_environment(
+        database_path,
+        roots,
+        cancellation,
+        &DeepDiscoveryEnvironment::current(),
+        on_progress,
+    )
+}
+
+#[derive(Debug, Clone)]
+pub struct DeepDiscoveryEnvironment {
+    windows: WindowsEnvironment,
+    variables: Vec<(String, OsString)>,
+}
+
+impl DeepDiscoveryEnvironment {
+    pub fn current() -> Self {
+        Self {
+            windows: WindowsEnvironment::current(),
+            variables: env::vars_os()
+                .filter_map(|(name, value)| name.into_string().ok().map(|name| (name, value)))
+                .collect(),
+        }
+    }
+
+    pub fn from_parts(
+        windows: WindowsEnvironment,
+        variables: impl IntoIterator<Item = (String, OsString)>,
+    ) -> Self {
+        Self {
+            windows,
+            variables: variables.into_iter().collect(),
+        }
+    }
+}
+
+pub fn run_deep_discovery_with_environment(
+    database_path: impl AsRef<Path>,
+    roots: Vec<PathBuf>,
+    cancellation: &CancellationToken,
+    environment: &DeepDiscoveryEnvironment,
+    mut on_progress: impl FnMut(DeepDiscoveryProgress),
+) -> Result<DeepDiscoveryCompletion, AgentShowError> {
+    let started = Instant::now();
+    let catalog = AgentDefinitionCatalog::built_in()?;
+    let traversal = traverse_deep_roots(&catalog, roots, cancellation, |progress| {
+        if progress.phase != DeepDiscoveryPhase::Completed {
+            on_progress(progress);
+        }
+    })?;
+    if traversal.cancelled {
+        return Ok(DeepDiscoveryCompletion::Cancelled);
+    }
+
+    let root_labels = traversal
+        .roots
+        .iter()
+        .map(|root| root.as_os_str().to_string_lossy().into_owned())
+        .collect::<Vec<_>>();
+    on_progress(DeepDiscoveryProgress {
+        roots: root_labels.clone(),
+        processed_count: traversal.processed_count,
+        candidate_count: u64::try_from(traversal.candidates.len()).unwrap_or(u64::MAX),
+        phase: DeepDiscoveryPhase::Consolidating,
+        finished: false,
+        cancelled: false,
+    });
+    if cancellation.is_cancelled() {
+        on_progress(cancelled_progress(
+            root_labels,
+            traversal.processed_count,
+            traversal.candidates.len(),
+        ));
+        return Ok(DeepDiscoveryCompletion::Cancelled);
+    }
+
+    let repository = SnapshotRepository::open(&database_path)?;
+    let cached_package_records = repository.package_record_cache()?;
+    let cached_skill_manifests = repository.skill_manifest_cache()?;
+    let cached_mcp_configs = repository.mcp_config_cache()?;
+    let discovery = discover_windows_evidence_incremental(
+        &catalog,
+        &environment.windows,
+        &cached_package_records,
+    );
+    if cancellation.is_cancelled() {
+        on_progress(cancelled_progress(
+            root_labels,
+            traversal.processed_count,
+            traversal.candidates.len(),
+        ));
+        return Ok(DeepDiscoveryCompletion::Cancelled);
+    }
+    let skills = discover_skill_occurrences_incremental(
+        &catalog,
+        &SkillDiscoveryEnvironment::from_parts(
+            environment.variables.clone(),
+            traversal.project_roots.clone(),
+        ),
+        &cached_skill_manifests,
+    );
+    if cancellation.is_cancelled() {
+        on_progress(cancelled_progress(
+            root_labels,
+            traversal.processed_count,
+            traversal.candidates.len(),
+        ));
+        return Ok(DeepDiscoveryCompletion::Cancelled);
+    }
+    let mcp = discover_mcp_occurrences_incremental(
+        &catalog,
+        &McpDiscoveryEnvironment::from_parts(
+            environment.variables.clone(),
+            traversal.project_roots,
+        ),
+        &cached_mcp_configs,
+    );
+    if cancellation.is_cancelled() {
+        on_progress(cancelled_progress(
+            root_labels,
+            traversal.processed_count,
+            traversal.candidates.len(),
+        ));
+        return Ok(DeepDiscoveryCompletion::Cancelled);
+    }
+
+    let mut evidence = discovery.evidence;
+    evidence.extend(traversal.candidates.iter().map(|candidate| {
+        DiscoveryEvidence::new(
+            &candidate.agent_id,
+            EvidenceKind::CandidatePath,
+            candidate.path.as_os_str().to_string_lossy(),
+            "深度发现候选路径",
+        )
+        .with_selected_by_path(false)
+    }));
+    let scanned_at = OffsetDateTime::now_utc().format(&Rfc3339)?;
+    let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    persist_discovery(
+        database_path,
+        &scanned_at,
+        duration_ms,
+        "deep-discovery",
+        DiscoveryPayload {
+            evidence,
+            package_records: discovery.package_records,
+            skills: skills.occurrences,
+            skill_manifest_cache: skills.manifest_cache,
+            mcp,
+        },
+    )?;
+    on_progress(DeepDiscoveryProgress {
+        roots: root_labels,
+        processed_count: traversal.processed_count,
+        candidate_count: u64::try_from(traversal.candidates.len()).unwrap_or(u64::MAX),
+        phase: DeepDiscoveryPhase::Completed,
+        finished: true,
+        cancelled: false,
+    });
+    Ok(DeepDiscoveryCompletion::Completed)
+}
+
+fn cancelled_progress(
+    roots: Vec<String>,
+    processed_count: u64,
+    candidate_count: usize,
+) -> DeepDiscoveryProgress {
+    DeepDiscoveryProgress {
+        roots,
+        processed_count,
+        candidate_count: u64::try_from(candidate_count).unwrap_or(u64::MAX),
+        phase: DeepDiscoveryPhase::Cancelled,
+        finished: true,
+        cancelled: true,
+    }
 }
 
 #[derive(Default)]
@@ -902,6 +1105,7 @@ fn persist_discovery(
     database_path: impl AsRef<Path>,
     scanned_at: &str,
     duration_ms: u64,
+    source: &str,
     payload: DiscoveryPayload,
 ) -> Result<(), AgentShowError> {
     let mut connection = Connection::open(database_path)?;
@@ -990,12 +1194,12 @@ fn persist_discovery(
 
     transaction.execute(
         "INSERT INTO scan_metadata (id, scanned_at, source, duration_ms)
-         VALUES (1, ?1, 'quick-discovery', ?2)
+         VALUES (1, ?1, ?2, ?3)
          ON CONFLICT(id) DO UPDATE SET
            scanned_at = excluded.scanned_at,
            source = excluded.source,
            duration_ms = excluded.duration_ms",
-        params![scanned_at, duration_ms],
+        params![scanned_at, source, duration_ms],
     )?;
     for record in package_records {
         transaction.execute(

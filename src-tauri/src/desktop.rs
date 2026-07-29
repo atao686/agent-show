@@ -1,14 +1,21 @@
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    path::PathBuf,
+    sync::{Arc, Mutex},
+};
 
-use tauri::{Manager, State};
+use tauri::{Emitter, Manager, State};
 
 use crate::{
-    CapabilityMatrixDto, McpInventoryDto, ScanSnapshotDto, SkillInventoryDto, SkillPreviewDto,
-    SnapshotRepository, run_fixture_discovery, run_windows_quick_discovery,
+    CapabilityMatrixDto, DeepDiscoveryCompletion, McpInventoryDto, ScanSnapshotDto,
+    SkillInventoryDto, SkillPreviewDto, SnapshotRepository,
+    deep::{DeepDiscoveryPhase, DeepDiscoveryProgress, DeepScanController},
+    run_fixture_discovery, run_windows_deep_discovery, run_windows_quick_discovery,
 };
 
 struct AppState {
     database_path: PathBuf,
+    deep_scans: DeepScanController,
 }
 
 #[tauri::command]
@@ -21,6 +28,73 @@ fn get_snapshot(state: State<'_, AppState>) -> Result<ScanSnapshotDto, String> {
 #[tauri::command]
 fn run_quick_discovery(state: State<'_, AppState>) -> Result<(), String> {
     run_windows_quick_discovery(&state.database_path).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+async fn start_deep_discovery(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    roots: Vec<String>,
+) -> Result<DeepDiscoveryCompletion, String> {
+    let cancellation = state
+        .deep_scans
+        .begin()
+        .map_err(|error| error.to_string())?;
+    let controller = state.deep_scans.clone();
+    let database_path = state.database_path.clone();
+    let root_paths = roots.iter().map(PathBuf::from).collect::<Vec<_>>();
+    let last_progress = Arc::new(Mutex::new(None::<DeepDiscoveryProgress>));
+    let worker_progress = Arc::clone(&last_progress);
+    let worker_app = app.clone();
+
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        run_windows_deep_discovery(database_path, root_paths, &cancellation, |progress| {
+            *worker_progress.lock().expect("deep progress lock") = Some(progress.clone());
+            let _ = worker_app.emit("deep-discovery-progress", progress);
+        })
+    })
+    .await;
+    controller.finish();
+
+    match result {
+        Ok(Ok(completion)) => Ok(completion),
+        Ok(Err(error)) => {
+            emit_failed_progress(&app, roots, &last_progress);
+            Err(error.to_string())
+        }
+        Err(_) => {
+            emit_failed_progress(&app, roots, &last_progress);
+            Err("深度发现任务异常结束".to_owned())
+        }
+    }
+}
+
+#[tauri::command]
+fn cancel_deep_discovery(state: State<'_, AppState>) -> bool {
+    state.deep_scans.cancel()
+}
+
+fn emit_failed_progress(
+    app: &tauri::AppHandle,
+    roots: Vec<String>,
+    last_progress: &Arc<Mutex<Option<DeepDiscoveryProgress>>>,
+) {
+    let previous = last_progress.lock().expect("deep progress lock").clone();
+    let failed = DeepDiscoveryProgress {
+        roots: previous
+            .as_ref()
+            .map_or(roots, |progress| progress.roots.clone()),
+        processed_count: previous
+            .as_ref()
+            .map_or(0, |progress| progress.processed_count),
+        candidate_count: previous
+            .as_ref()
+            .map_or(0, |progress| progress.candidate_count),
+        phase: DeepDiscoveryPhase::Failed,
+        finished: true,
+        cancelled: false,
+    };
+    let _ = app.emit("deep-discovery-progress", failed);
 }
 
 #[tauri::command]
@@ -66,17 +140,27 @@ pub fn run_desktop() {
                     .map_err(|error| std::io::Error::other(error.to_string()))?;
             }
 
-            app.manage(AppState { database_path });
+            app.manage(AppState {
+                database_path,
+                deep_scans: DeepScanController::default(),
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             get_snapshot,
             run_quick_discovery,
+            start_deep_discovery,
+            cancel_deep_discovery,
             get_skill_inventory,
             get_mcp_inventory,
             get_capability_matrix,
             preview_skill
         ])
+        .on_window_event(|window, event| {
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                window.app_handle().state::<AppState>().deep_scans.cancel();
+            }
+        })
         .run(tauri::generate_context!())
         .expect("Agent Show desktop runtime failed");
 }

@@ -114,13 +114,17 @@ pub struct SkillDiscoveryEnvironment {
 
 impl SkillDiscoveryEnvironment {
     pub fn current_user_only() -> Self {
+        Self::current_with_projects(Vec::new())
+    }
+
+    pub fn current_with_projects(project_roots: Vec<PathBuf>) -> Self {
         Self {
             variables: env::vars_os()
                 .filter_map(|(name, value)| {
                     name.to_str().map(|name| (name.to_ascii_uppercase(), value))
                 })
                 .collect(),
-            project_roots: Vec::new(),
+            project_roots,
         }
     }
 

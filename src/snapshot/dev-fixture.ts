@@ -1,4 +1,10 @@
 import type { SnapshotClient } from "./client";
+import type { DeepDiscoveryProgressDto } from "./types";
+
+const deepDiscoveryListeners = new Set<
+  (progress: DeepDiscoveryProgressDto) => void
+>();
+let deepDiscoveryCancelled = false;
 
 export const devFixtureClient: SnapshotClient = {
   getSnapshot: async () => ({
@@ -180,6 +186,36 @@ export const devFixtureClient: SnapshotClient = {
       },
     ],
   }),
+  startDeepDiscovery: async (roots) => {
+    deepDiscoveryCancelled = false;
+    emitDeepProgress({
+      roots,
+      processedCount: 24,
+      candidateCount: 1,
+      phase: "scanning",
+      finished: false,
+      cancelled: false,
+    });
+    await Promise.resolve();
+    const cancelled = deepDiscoveryCancelled;
+    emitDeepProgress({
+      roots,
+      processedCount: 24,
+      candidateCount: 1,
+      phase: cancelled ? "cancelled" : "completed",
+      finished: true,
+      cancelled,
+    });
+    return cancelled ? "cancelled" : "completed";
+  },
+  cancelDeepDiscovery: async () => {
+    deepDiscoveryCancelled = true;
+    return true;
+  },
+  onDeepDiscoveryProgress: async (listener) => {
+    deepDiscoveryListeners.add(listener);
+    return () => deepDiscoveryListeners.delete(listener);
+  },
   previewSkill: async (occurrenceId) => ({
     occurrenceId,
     name: "grilling",
@@ -188,3 +224,7 @@ export const devFixtureClient: SnapshotClient = {
     content: "---\nname: grilling\ndescription: 用于审视想法\n---",
   }),
 };
+
+function emitDeepProgress(progress: DeepDiscoveryProgressDto) {
+  for (const listener of deepDiscoveryListeners) listener(progress);
+}

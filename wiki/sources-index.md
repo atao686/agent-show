@@ -1,5 +1,12 @@
 # 知识来源索引
 
+## 工单07新增来源
+
+- `wiki/controlled-deep-discovery.md`：显式根、遍历边界、取消和原子快照语义。
+- `src-tauri/src/deep.rs`：有界只读遍历权威实现。
+- `src-tauri/tests/deep_discovery.rs`、`src-tauri/tests/deep_snapshot.rs`：并发、排除、取消、哈希和快照原子性权威测试。
+- `src/screens/DeepDiscovery.tsx`：深度发现页面与任务状态实现。
+
 ## 工单06新增来源
 
 - `wiki/capability-relations-and-project-scope.md`：四态优先级、项目 direct/inherited 和官方声明来源索引。
@@ -20,6 +27,7 @@
 | MCP 资产与脱敏边界 | `src-tauri/src/mcp.rs`、`src-tauri/tests/mcp_*.rs` | MCP 配置解析、发现、脱敏、身份与快照变更 | authoritative |
 | Agent Definition Catalog | `src-tauri/definitions/agents.json` | Agent 识别知识与默认路径 | authoritative |
 | React UI | `src/` | 前端展示与命令调用 | authoritative |
+| 可控深度发现 | `src-tauri/src/deep.rs`、`src-tauri/tests/deep_*.rs` | 深度遍历、取消、并发和原子快照变更 | authoritative |
 | 桌面 UI 自动化验收 | `src/App.test.tsx`、`src/test/setup.ts` | 缓存/刷新、导航、双语、虚拟列表、预览和脱敏回归 | authoritative |
 
 ## 文档来源

@@ -79,6 +79,14 @@ export function useInventory(client: SnapshotClient) {
     }
   }, [client, loadAssets]);
 
+  const reload = useCallback(async () => {
+    const currentGeneration = ++generation.current;
+    const refreshed = await client.getSnapshot();
+    if (!alive.current || currentGeneration !== generation.current) return;
+    setSnapshot({ data: refreshed, loading: false });
+    await loadAssets(currentGeneration);
+  }, [client, loadAssets]);
+
   useEffect(() => {
     alive.current = true;
     const initialGeneration = ++generation.current;
@@ -105,5 +113,14 @@ export function useInventory(client: SnapshotClient) {
     };
   }, [client, loadAssets, refresh]);
 
-  return { snapshot, skills, mcp, matrix, refreshing, refreshFailed, refresh };
+  return {
+    snapshot,
+    skills,
+    mcp,
+    matrix,
+    refreshing,
+    refreshFailed,
+    refresh,
+    reload,
+  };
 }

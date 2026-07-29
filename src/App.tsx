@@ -4,6 +4,7 @@ import { useInventory } from "./inventory/useInventory";
 import { AgentDetail } from "./screens/AgentDetail";
 import { CapabilityMatrix } from "./screens/CapabilityMatrix";
 import { Dashboard, type AttentionTarget } from "./screens/Dashboard";
+import { DeepDiscovery } from "./screens/DeepDiscovery";
 import { McpBrowser } from "./screens/McpBrowser";
 import { ProjectBrowser } from "./screens/ProjectBrowser";
 import { SkillBrowser } from "./screens/SkillBrowser";
@@ -11,7 +12,14 @@ import type { SnapshotClient } from "./snapshot/client";
 import type { AgentRuntimeDto } from "./snapshot/types";
 import "./styles.css";
 
-type View = "overview" | "agent" | "skills" | "mcp" | "matrix" | "projects";
+type View =
+  | "overview"
+  | "agent"
+  | "skills"
+  | "mcp"
+  | "matrix"
+  | "projects"
+  | "deep-discovery";
 
 export function App({ client }: { client: SnapshotClient }) {
   const { locale, setLocale, t } = useLocale();
@@ -100,6 +108,11 @@ export function App({ client }: { client: SnapshotClient }) {
             label={t("projects")}
             onClick={() => setView("projects")}
           />
+          <NavButton
+            active={view === "deep-discovery"}
+            label={t("deepDiscovery")}
+            onClick={() => setView("deep-discovery")}
+          />
         </nav>
         <div className="sidebar-bottom">
           <label className="locale-switch">
@@ -181,6 +194,9 @@ export function App({ client }: { client: SnapshotClient }) {
             mcp={inventory.mcp}
             t={t}
           />
+        )}
+        {view === "deep-discovery" && (
+          <DeepDiscovery client={client} onCompleted={inventory.reload} t={t} />
         )}
       </main>
     </div>

@@ -956,10 +956,115 @@ pre {
   margin-top: 12px;
 }
 
+.deep-workspace {
+  display: grid;
+  grid-template-columns: minmax(420px, 1fr) minmax(320px, 0.75fr);
+  gap: 16px;
+  align-items: start;
+  margin-top: 18px;
+}
+
+.deep-roots > h2,
+.deep-progress > h2 {
+  margin-top: 0;
+}
+
+.deep-roots > label {
+  display: block;
+  margin-bottom: 6px;
+  color: #647169;
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.deep-path-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.deep-path-entry input {
+  min-height: 40px;
+  min-width: 0;
+  border: 1px solid #ccd4cc;
+  border-radius: 9px;
+  padding: 8px 10px;
+  background: white;
+}
+
+.deep-path-entry button,
+.deep-root-record button,
+.danger-button {
+  border: 0;
+  border-radius: 9px;
+  padding: 8px 11px;
+  cursor: pointer;
+}
+
+.deep-path-entry button {
+  color: #e8eee9;
+  background: #26382e;
+}
+
+.deep-root-record {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.deep-root-record button {
+  color: #744329;
+  background: #f9e2d6;
+}
+
+.deep-confirmation {
+  color: #68766e;
+  font-size: 11px;
+}
+
+.deep-actions {
+  display: flex;
+  gap: 9px;
+  margin-top: 14px;
+}
+
+.danger-button {
+  color: #74372d;
+  background: #f2d8d2;
+}
+
+.deep-actions button:disabled,
+.deep-path-entry button:disabled,
+.deep-root-record button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.deep-phase {
+  border-radius: 999px;
+  padding: 7px 10px;
+  color: #315508;
+  background: #e1efba;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.deep-phase--cancelled,
+.deep-phase--failed {
+  color: #793d32;
+  background: #f4dcd5;
+}
+
+.deep-progress-roots,
+.deep-result {
+  margin-top: 12px;
+}
+
 @media (max-width: 1120px) {
   .dashboard-grid,
   .asset-workspace,
-  .project-workspace {
+  .project-workspace,
+  .deep-workspace {
     grid-template-columns: 1fr;
   }
 

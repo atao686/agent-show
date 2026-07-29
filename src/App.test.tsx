@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { App } from "./App";
 import type { SnapshotClient } from "./snapshot/client";
 import type {
   CapabilityMatrixDto,
+  DeepDiscoveryProgressDto,
   McpInventoryDto,
   ScanSnapshotDto,
   SkillInventoryDto,
@@ -250,6 +251,9 @@ function makeClient(overrides: Partial<SnapshotClient> = {}): SnapshotClient {
     getSkillInventory: async () => skills,
     getMcpInventory: async () => mcp,
     getCapabilityMatrix: async () => matrix,
+    startDeepDiscovery: async () => "completed",
+    cancelDeepDiscovery: async () => false,
+    onDeepDiscoveryProgress: async () => () => undefined,
     previewSkill: async (occurrenceId) => ({
       occurrenceId,
       name: "reviewer",
@@ -466,4 +470,129 @@ test("Agent 详情把可见资产与理论兼容但不可见资产分开", async
   expect(compatible).toHaveTextContent("not runtime verified");
   expect(compatible).toHaveTextContent("Explicitly incompatible");
   expect(compatible).toHaveTextContent("Unknown");
+});
+
+test("深度发现无根时禁用启动并对 Windows 路径去重", async () => {
+  localStorage.setItem("agent-show.locale", "en-US");
+  const startDeepDiscovery = vi.fn(async () => "completed" as const);
+  const getSnapshot = vi.fn(async () => snapshot);
+  render(<App client={makeClient({ startDeepDiscovery, getSnapshot })} />);
+  fireEvent.click(
+    within(await screen.findByRole("navigation")).getByRole("button", {
+      name: "Deep Discovery",
+    }),
+  );
+
+  const start = screen.getByRole("button", { name: "Scan these roots" });
+  expect(start).toBeDisabled();
+  expect(screen.getByText(/Never scans a whole disk automatically/)).toBeVisible();
+
+  const input = screen.getByRole("textbox", { name: "Directory path" });
+  fireEvent.change(input, { target: { value: "D:/Work/Repo/" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add root" }));
+  fireEvent.change(input, { target: { value: "d:\\work\\repo" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add root" }));
+  const roots = screen.getByLabelText("Deep discovery roots");
+  expect(within(roots).getAllByRole("article")).toHaveLength(1);
+
+  fireEvent.click(start);
+  await waitFor(() =>
+    expect(startDeepDiscovery).toHaveBeenCalledWith(["D:\\Work\\Repo"]),
+  );
+  await waitFor(() => expect(getSnapshot).toHaveBeenCalledTimes(2));
+  expect(screen.getByText(/new complete sanitized snapshot is loaded/)).toBeVisible();
+});
+
+test("深度发现显示单调进度并可立即取消", async () => {
+  localStorage.setItem("agent-show.locale", "en-US");
+  let progressListener:
+    | ((progress: DeepDiscoveryProgressDto) => void)
+    | undefined;
+  const cancelDeepDiscovery = vi.fn(async () => true);
+  const startDeepDiscovery = vi.fn(
+    () => new Promise<"completed" | "cancelled">(() => undefined),
+  );
+  render(
+    <App
+      client={makeClient({
+        startDeepDiscovery,
+        cancelDeepDiscovery,
+        onDeepDiscoveryProgress: async (listener) => {
+          progressListener = listener;
+          return () => undefined;
+        },
+      })}
+    />,
+  );
+  fireEvent.click(
+    within(await screen.findByRole("navigation")).getByRole("button", {
+      name: "Deep Discovery",
+    }),
+  );
+  await waitFor(() => expect(progressListener).toBeDefined());
+  fireEvent.change(screen.getByRole("textbox", { name: "Directory path" }), {
+    target: { value: "D:\\large-fixture" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Add root" }));
+  fireEvent.click(screen.getByRole("button", { name: "Scan these roots" }));
+  await waitFor(() => expect(startDeepDiscovery).toHaveBeenCalledTimes(1));
+
+  act(() => {
+    progressListener?.({
+      roots: ["D:\\large-fixture"],
+      processedCount: 120,
+      candidateCount: 3,
+      phase: "scanning",
+      finished: false,
+      cancelled: false,
+    });
+  });
+  const progressPanel = screen
+    .getByRole("heading", { name: "Scan progress" })
+    .closest("section");
+  expect(progressPanel).not.toBeNull();
+  expect(within(progressPanel!).getByText("120")).toBeVisible();
+  expect(within(progressPanel!).getByText("3")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel now" }));
+  expect(cancelDeepDiscovery).toHaveBeenCalledTimes(1);
+
+  act(() => {
+    progressListener?.({
+      roots: ["D:\\large-fixture"],
+      processedCount: 120,
+      candidateCount: 3,
+      phase: "cancelled",
+      finished: true,
+      cancelled: true,
+    });
+  });
+  expect(screen.getByText(/last complete snapshot remains visible/)).toBeVisible();
+});
+
+test("深度发现失败时保留快照并显示安全错误", async () => {
+  localStorage.setItem("agent-show.locale", "en-US");
+  render(
+    <App
+      client={makeClient({
+        startDeepDiscovery: async () => {
+          throw new Error("raw backend detail");
+        },
+      })}
+    />,
+  );
+  fireEvent.click(
+    within(await screen.findByRole("navigation")).getByRole("button", {
+      name: "Deep Discovery",
+    }),
+  );
+  fireEvent.change(screen.getByRole("textbox", { name: "Directory path" }), {
+    target: { value: "D:\\fixture" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Add root" }));
+  fireEvent.click(screen.getByRole("button", { name: "Scan these roots" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "last complete snapshot remains visible",
+  );
+  expect(document.body).not.toHaveTextContent("raw backend detail");
 });

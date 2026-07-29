@@ -1,6 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import type {
   CapabilityMatrixDto,
+  DeepDiscoveryCompletion,
+  DeepDiscoveryProgressDto,
   McpInventoryDto,
   ScanSnapshotDto,
   SkillInventoryDto,
@@ -13,6 +16,11 @@ export interface SnapshotClient {
   getSkillInventory(): Promise<SkillInventoryDto>;
   getMcpInventory(): Promise<McpInventoryDto>;
   getCapabilityMatrix(): Promise<CapabilityMatrixDto>;
+  startDeepDiscovery(roots: string[]): Promise<DeepDiscoveryCompletion>;
+  cancelDeepDiscovery(): Promise<boolean>;
+  onDeepDiscoveryProgress(
+    listener: (progress: DeepDiscoveryProgressDto) => void,
+  ): Promise<() => void>;
   previewSkill(occurrenceId: number): Promise<SkillPreviewDto>;
 }
 
@@ -23,6 +31,14 @@ export const tauriSnapshotClient: SnapshotClient = {
   getMcpInventory: () => invoke<McpInventoryDto>("get_mcp_inventory"),
   getCapabilityMatrix: () =>
     invoke<CapabilityMatrixDto>("get_capability_matrix"),
+  startDeepDiscovery: (roots) =>
+    invoke<DeepDiscoveryCompletion>("start_deep_discovery", { roots }),
+  cancelDeepDiscovery: () => invoke<boolean>("cancel_deep_discovery"),
+  onDeepDiscoveryProgress: async (listener) =>
+    listen<DeepDiscoveryProgressDto>(
+      "deep-discovery-progress",
+      (event) => listener(event.payload),
+    ),
   previewSkill: (occurrenceId) =>
     invoke<SkillPreviewDto>("preview_skill", { occurrenceId }),
 };
