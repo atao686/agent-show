@@ -18,6 +18,9 @@ the check must be rerun successfully with the documented environment.
 - Frontend unit tests: `npm.cmd test`
 - Rust unit/integration tests: `cargo test --manifest-path src-tauri/Cargo.toml`
 - Local run: `npm.cmd run tauri dev`
+- Release security/license audit: `npm.cmd run audit:release`
+- Windows NSIS bundle: `npm.cmd run bundle:windows`
+- Packaged process acceptance: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/windows-package-probe.ps1`
 
 ## Required Evidence
 

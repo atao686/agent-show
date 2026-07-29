@@ -8,7 +8,7 @@ use tauri::{Emitter, Manager, State};
 
 use crate::{
     CapabilityMatrixDto, DeepDiscoveryCompletion, McpInventoryDto, ScanSnapshotDto,
-    SkillInventoryDto, SkillPreviewDto, SnapshotRepository,
+    SkillInventoryDto, SkillPreviewDto, SnapshotRepository, clear_snapshot_cache,
     deep::{DeepDiscoveryPhase, DeepDiscoveryProgress, DeepScanController},
     run_fixture_discovery, run_windows_deep_discovery, run_windows_quick_discovery,
 };
@@ -27,7 +27,14 @@ fn get_snapshot(state: State<'_, AppState>) -> Result<ScanSnapshotDto, String> {
 
 #[tauri::command]
 fn run_quick_discovery(state: State<'_, AppState>) -> Result<(), String> {
-    run_windows_quick_discovery(&state.database_path).map_err(|error| error.to_string())
+    let _exclusive = state
+        .deep_scans
+        .begin()
+        .map_err(|error| error.to_string())?;
+    let result =
+        run_windows_quick_discovery(&state.database_path).map_err(|error| error.to_string());
+    state.deep_scans.finish();
+    result
 }
 
 #[tauri::command]
@@ -72,6 +79,11 @@ async fn start_deep_discovery(
 #[tauri::command]
 fn cancel_deep_discovery(state: State<'_, AppState>) -> bool {
     state.deep_scans.cancel()
+}
+
+#[tauri::command]
+fn clear_cache(state: State<'_, AppState>) -> Result<(), String> {
+    clear_snapshot_cache(&state.database_path, &state.deep_scans).map_err(|error| error.to_string())
 }
 
 fn emit_failed_progress(
@@ -151,6 +163,7 @@ pub fn run_desktop() {
             run_quick_discovery,
             start_deep_discovery,
             cancel_deep_discovery,
+            clear_cache,
             get_skill_inventory,
             get_mcp_inventory,
             get_capability_matrix,

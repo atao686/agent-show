@@ -25,7 +25,7 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use crate::deep::{
     CancellationToken, DeepDiscoveryError, DeepDiscoveryPhase, DeepDiscoveryProgress,
-    traverse_deep_roots,
+    DeepScanController, DeepScanLifecycleError, traverse_deep_roots,
 };
 use crate::mcp::{
     McpConfigCacheEntry, McpDiscoveryEnvironment, McpDiscoveryResult, McpOccurrence,
@@ -57,6 +57,8 @@ pub enum AgentShowError {
     SkillPreview(#[from] SkillPreviewError),
     #[error(transparent)]
     DeepDiscovery(#[from] DeepDiscoveryError),
+    #[error(transparent)]
+    DeepScanLifecycle(#[from] DeepScanLifecycleError),
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -584,6 +586,51 @@ impl SnapshotRepository {
         })
     }
 
+    pub fn clear_cache(&self) -> Result<(), AgentShowError> {
+        let catalog = AgentDefinitionCatalog::built_in()?;
+        let scanned_at = OffsetDateTime::now_utc().format(&Rfc3339)?;
+        let mut connection = Connection::open(&self.database_path)?;
+        migrate(&connection)?;
+        let transaction = connection.transaction()?;
+
+        transaction.execute("DELETE FROM skill_visibility", [])?;
+        transaction.execute("DELETE FROM skill_name_conflicts", [])?;
+        transaction.execute("DELETE FROM skill_occurrences", [])?;
+        transaction.execute("DELETE FROM skill_assets", [])?;
+        transaction.execute("DELETE FROM mcp_visibility", [])?;
+        transaction.execute("DELETE FROM mcp_name_conflicts", [])?;
+        transaction.execute("DELETE FROM mcp_occurrences", [])?;
+        transaction.execute("DELETE FROM mcp_assets", [])?;
+        transaction.execute("DELETE FROM mcp_source_findings", [])?;
+        transaction.execute("DELETE FROM runtime_installations", [])?;
+        transaction.execute("DELETE FROM discovery_evidence", [])?;
+        transaction.execute("DELETE FROM agent_runtimes", [])?;
+        transaction.execute("DELETE FROM discovery_file_cache", [])?;
+        transaction.execute("DELETE FROM skill_file_cache", [])?;
+        transaction.execute("DELETE FROM mcp_config_cache", [])?;
+        transaction.execute("DELETE FROM scan_metadata", [])?;
+
+        transaction.execute(
+            "INSERT INTO scan_metadata (id, scanned_at, source, duration_ms)
+             VALUES (1, ?1, 'cached', 0)",
+            params![scanned_at],
+        )?;
+        for (ordinal, definition) in catalog.agents().iter().enumerate() {
+            transaction.execute(
+                "INSERT INTO agent_runtimes
+                   (id, name, presence, ordinal, skill_count, mcp_count, warning_count)
+                 VALUES (?1, ?2, 'not-found', ?3, 0, 0, 0)",
+                params![
+                    definition.id,
+                    definition.name,
+                    i64::try_from(ordinal).unwrap_or(i64::MAX)
+                ],
+            )?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
     pub fn get_skill_inventory(&self) -> Result<SkillInventoryDto, AgentShowError> {
         let connection = Connection::open(&self.database_path)?;
         migrate(&connection)?;
@@ -804,6 +851,17 @@ impl SnapshotRepository {
             })?
             .collect::<Result<Vec<_>, _>>()?)
     }
+}
+
+pub fn clear_snapshot_cache(
+    database_path: impl AsRef<Path>,
+    deep_scans: &DeepScanController,
+) -> Result<(), AgentShowError> {
+    let _exclusive = deep_scans.begin()?;
+    let result =
+        SnapshotRepository::open(database_path).and_then(|repository| repository.clear_cache());
+    deep_scans.finish();
+    result
 }
 
 pub fn run_fixture_discovery(

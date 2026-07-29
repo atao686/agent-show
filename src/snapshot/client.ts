@@ -18,6 +18,7 @@ export interface SnapshotClient {
   getCapabilityMatrix(): Promise<CapabilityMatrixDto>;
   startDeepDiscovery(roots: string[]): Promise<DeepDiscoveryCompletion>;
   cancelDeepDiscovery(): Promise<boolean>;
+  clearCache(): Promise<void>;
   onDeepDiscoveryProgress(
     listener: (progress: DeepDiscoveryProgressDto) => void,
   ): Promise<() => void>;
@@ -34,6 +35,7 @@ export const tauriSnapshotClient: SnapshotClient = {
   startDeepDiscovery: (roots) =>
     invoke<DeepDiscoveryCompletion>("start_deep_discovery", { roots }),
   cancelDeepDiscovery: () => invoke<boolean>("cancel_deep_discovery"),
+  clearCache: () => invoke<void>("clear_cache"),
   onDeepDiscoveryProgress: async (listener) =>
     listen<DeepDiscoveryProgressDto>(
       "deep-discovery-progress",

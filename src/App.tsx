@@ -7,6 +7,7 @@ import { Dashboard, type AttentionTarget } from "./screens/Dashboard";
 import { DeepDiscovery } from "./screens/DeepDiscovery";
 import { McpBrowser } from "./screens/McpBrowser";
 import { ProjectBrowser } from "./screens/ProjectBrowser";
+import { Settings } from "./screens/Settings";
 import { SkillBrowser } from "./screens/SkillBrowser";
 import type { SnapshotClient } from "./snapshot/client";
 import type { AgentRuntimeDto } from "./snapshot/types";
@@ -19,7 +20,8 @@ type View =
   | "mcp"
   | "matrix"
   | "projects"
-  | "deep-discovery";
+  | "deep-discovery"
+  | "settings";
 
 export function App({ client }: { client: SnapshotClient }) {
   const { locale, setLocale, t } = useLocale();
@@ -113,6 +115,11 @@ export function App({ client }: { client: SnapshotClient }) {
             label={t("deepDiscovery")}
             onClick={() => setView("deep-discovery")}
           />
+          <NavButton
+            active={view === "settings"}
+            label={t("settings")}
+            onClick={() => setView("settings")}
+          />
         </nav>
         <div className="sidebar-bottom">
           <label className="locale-switch">
@@ -197,6 +204,9 @@ export function App({ client }: { client: SnapshotClient }) {
         )}
         {view === "deep-discovery" && (
           <DeepDiscovery client={client} onCompleted={inventory.reload} t={t} />
+        )}
+        {view === "settings" && (
+          <Settings client={client} onCleared={inventory.reload} t={t} />
         )}
       </main>
     </div>

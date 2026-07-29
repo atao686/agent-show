@@ -212,6 +212,7 @@ export const devFixtureClient: SnapshotClient = {
     deepDiscoveryCancelled = true;
     return true;
   },
+  clearCache: async () => undefined,
   onDeepDiscoveryProgress: async (listener) => {
     deepDiscoveryListeners.add(listener);
     return () => deepDiscoveryListeners.delete(listener);

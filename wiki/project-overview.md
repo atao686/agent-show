@@ -17,7 +17,8 @@ Claude Code、Codex、Kimi CLI、OpenCode 及其 Skill/MCP 关系。
 
 Tauri 2 + React 桌面壳、声明式 Agent Definition Catalog、真实 Windows
 快速发现、Skill 资产身份/冲突/静态有效性、SQLite 扫描快照和受限
-`SKILL.md` 预览，以及用户显式根目录驱动的可控深度发现已经贯通。
+`SKILL.md` 预览、用户显式根目录驱动的可控深度发现、自身缓存清理以及
+Windows NSIS 离线安装包已经贯通。
 
 ## 技术栈
 
@@ -59,10 +60,13 @@ MCP 资产、配置方言与强制脱敏边界见 `wiki/mcp-inventory-and-redact
 显式根目录、遍历边界、取消和原子快照语义见
 `wiki/controlled-deep-discovery.md`。
 
+缓存清理、离线发行边界、NSIS 和当前机器验收口径见
+`wiki/windows-packaging-and-acceptance.md`。
+
 ## 领域说明
 
 术语以 `CONTEXT.md` 为准，架构约束以 `docs/adr/` 为准。
 
 ## 待确认问题
 
-- 首个公开 Windows 安装包在本机验收基线通过后再决定发布方式。
+- 公开发布前仍需 Windows 代码签名和 SmartScreen/Release 流程决策。

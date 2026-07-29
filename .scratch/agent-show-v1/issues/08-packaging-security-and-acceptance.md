@@ -1,6 +1,6 @@
 # 08 — 打包、安全与验收
 
-Status: ready-for-agent
+Status: completed
 
 ## Outcome
 
@@ -27,3 +27,11 @@ Status: ready-for-agent
 - 05
 - 06
 - 07
+
+## Comments
+
+- 2026-07-29：已交付自身缓存清理、migration regression、event-only capability、本地 CSP、LICENSE/NOTICE 和自动发行审计。
+- 已生成 Windows NSIS 安装器；未运行安装器、未签名、未创建公开 Release。
+- 当前机器基线通过：Claude Code config-only、Codex/Kimi command-available、OpenCode not-found；quick scan 79 ms/36 ms。
+- packaged probe：宿主 working set 26.03 MiB、CPU 0.13%、remote TCP 0、主窗口关闭后 exit code 0。WebView2 进程树诊断为 395.62 MiB working-set 求和 / 198.04 MiB private bytes。
+- 全量门禁：Rust 43 passed / 1 ignored；显式验收机 smoke 1 passed；React 18 passed；fmt、Clippy、typecheck、build、release audit 和 NSIS bundle 通过。

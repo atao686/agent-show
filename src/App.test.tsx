@@ -253,6 +253,7 @@ function makeClient(overrides: Partial<SnapshotClient> = {}): SnapshotClient {
     getCapabilityMatrix: async () => matrix,
     startDeepDiscovery: async () => "completed",
     cancelDeepDiscovery: async () => false,
+    clearCache: async () => undefined,
     onDeepDiscoveryProgress: async () => () => undefined,
     previewSkill: async (occurrenceId) => ({
       occurrenceId,
@@ -595,4 +596,77 @@ test("深度发现失败时保留快照并显示安全错误", async () => {
     "last complete snapshot remains visible",
   );
   expect(document.body).not.toHaveTextContent("raw backend detail");
+});
+
+test("清除本地缓存需要二次确认且成功后不自动扫描", async () => {
+  const clearedSnapshot: ScanSnapshotDto = {
+    scannedAt: "2026-07-29T12:00:00+08:00",
+    source: "cached",
+    durationMs: 0,
+    agents: snapshot.agents.map((agent) => ({
+      ...agent,
+      presence: "not-found",
+      installations: [],
+      skillCount: 0,
+      mcpCount: 0,
+      warningCount: 0,
+      evidence: [],
+    })),
+  };
+  const getSnapshot = vi
+    .fn<() => Promise<ScanSnapshotDto>>()
+    .mockResolvedValueOnce(snapshot)
+    .mockResolvedValue(clearedSnapshot);
+  const clearCache = vi.fn(async () => undefined);
+  const runQuickDiscovery = vi.fn(pending);
+  render(
+    <App
+      client={makeClient({ getSnapshot, clearCache, runQuickDiscovery })}
+    />,
+  );
+
+  fireEvent.click(
+    within(await screen.findByRole("navigation")).getByRole("button", {
+      name: "设置",
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "清除本地缓存" }));
+  expect(clearCache).not.toHaveBeenCalled();
+  expect(screen.getByText(/直到下次重新扫描/)).toBeVisible();
+
+  fireEvent.click(screen.getByRole("button", { name: "确认清除" }));
+  await waitFor(() => expect(clearCache).toHaveBeenCalledTimes(1));
+  expect(await screen.findByRole("status")).toHaveTextContent("未自动开始扫描");
+  expect(getSnapshot).toHaveBeenCalledTimes(2);
+  expect(runQuickDiscovery).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(
+    within(screen.getByRole("navigation")).getByRole("button", {
+      name: /概览/,
+    }),
+  );
+  const agentGrid = screen.getByLabelText("本机 Agent");
+  expect(within(agentGrid).getAllByText("未发现")).toHaveLength(4);
+});
+
+test("清除本地缓存失败时保留当前快照", async () => {
+  render(
+    <App
+      client={makeClient({
+        clearCache: async () => {
+          throw new Error("controlled clear failure");
+        },
+      })}
+    />,
+  );
+  fireEvent.click(
+    within(await screen.findByRole("navigation")).getByRole("button", {
+      name: "设置",
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "清除本地缓存" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认清除" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("现有快照保持不变");
+  expect(screen.getByText(/缓存快照/)).toBeVisible();
 });

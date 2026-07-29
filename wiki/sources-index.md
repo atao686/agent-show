@@ -1,5 +1,12 @@
 # 知识来源索引
 
+## 工单08新增来源
+
+- `wiki/windows-packaging-and-acceptance.md`：缓存清理、离线发行、NSIS 与验收口径。
+- `scripts/release-audit.mjs`：远程资源、权限、updater/tray 和依赖许可证自动审计。
+- `scripts/windows-package-probe.ps1`：packaged 进程树资源、TCP 和关闭退出验收。
+- `https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/process-model`：WebView2 多进程模型权威来源。
+
 ## 工单07新增来源
 
 - `wiki/controlled-deep-discovery.md`：显式根、遍历边界、取消和原子快照语义。
@@ -28,6 +35,7 @@
 | Agent Definition Catalog | `src-tauri/definitions/agents.json` | Agent 识别知识与默认路径 | authoritative |
 | React UI | `src/` | 前端展示与命令调用 | authoritative |
 | 可控深度发现 | `src-tauri/src/deep.rs`、`src-tauri/tests/deep_*.rs` | 深度遍历、取消、并发和原子快照变更 | authoritative |
+| Windows 发行验收 | `scripts/release-audit.mjs`、`scripts/windows-package-probe.ps1`、`src-tauri/tauri.conf.json` | 权限、CSP、许可证、NSIS 和资源/进程验收 | authoritative |
 | 桌面 UI 自动化验收 | `src/App.test.tsx`、`src/test/setup.ts` | 缓存/刷新、导航、双语、虚拟列表、预览和脱敏回归 | authoritative |
 
 ## 文档来源
